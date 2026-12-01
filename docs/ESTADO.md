@@ -5,7 +5,7 @@ Actualizado: 2026-12-01. Repositorio público: sin secretos ni datos de usuarios
 - **Rama:** `chore/flujo-automatico` (encima de `chore/agentes-claude`, PR #21; incluye `docs/reglas-agentes`, PR #20).
 - **Bloques hechos:** ninguno unido. 0.1 revisado (ronda 2 de Opus: LIMPIO; sus cuatro menores, corregidos después), PR abierto. 0.2 parcial: pruebas de lógica pura hechas; faltan las de RLS (dependen de A4).
 - **Configuración:** primera versión aplicada y comprobada en vivo (bloqueos y filtro Haiku funcionan). Hay una segunda versión con las correcciones.
-- **Siguiente paso:** Emilio repite A1 → el agente commitea `.claude/` y une con `unir-pr.ps1` → bloques 1.0, 1.1, 1.2.
+- **Siguiente paso:** Emilio repite A1 (abre sesión nueva) → el agente ejecuta `git add .claude`, commit, push y `scripts/unir-pr.ps1 -Pr 22 -Informe docs/flujo-automatico/revision-0.1.md` → bloques 1.0, 1.1 y 1.2 (sin empezar).
 
 ## Pendientes de Emilio
 
