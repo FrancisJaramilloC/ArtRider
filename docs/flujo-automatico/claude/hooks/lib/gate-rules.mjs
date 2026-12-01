@@ -24,9 +24,18 @@ function checkFileTool(toolName, input) {
 
 function checkCommand(command, invocations) {
   const onlyGit = invocations.length > 0 && invocations.every((call) => call.name === "git");
-  if (!onlyGit && SECRET_ENV.test(command)) return deny("lectura de secretos del entorno prohibida.");
+  if (!onlyGit && (SECRET_ENV.test(command) || /\bprocess\.env\b(?!\.\w)/.test(command))) {
+    return deny("lectura de secretos del entorno prohibida.");
+  }
+  // `env`, `set` o `export -p` sin más vuelcan todas las variables.
+  const dumpsEnv = invocations.some(({ name, args }) =>
+    (name === "set" && !args.length) || (name === "export" && (!args.length || args[0] === "-p")))
+    || /(^|[;&|\n])\s*env\s*($|[;&|\n>])/.test(command);
+  if (dumpsEnv) return deny("volcado de variables de entorno prohibido.");
   if (HIDDEN_CHILD.test(command)) return deny("proceso hijo con intérprete: ejecuta el comando directamente.");
-  const writesTo = (pattern) => invocations.some((call) => WRITERS.has(call.name) && call.args.some((a) => pattern.test(a)))
+  const rewrites = (call) => WRITERS.has(call.name)
+    || (call.name === "git" && ["checkout", "restore", "rm", "mv"].includes(call.sub));
+  const writesTo = (pattern) => invocations.some((call) => rewrites(call) && call.args.some((a) => pattern.test(a)))
     || (DOTNET_WRITE.test(command) && pattern.test(command));
   if (writesTo(GATE_SCRIPT)) return deny("los scripts del flujo solo los cambia Emilio.");
   if (writesTo(BACKUPS) || /\.dump\b/i.test(command) && BACKUPS.test(command)) return deny("los respaldos no se tocan.");

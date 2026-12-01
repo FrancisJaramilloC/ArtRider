@@ -186,13 +186,15 @@ test("huecos hallados en revisión", () => {
     "echo $env:DISCORD_BOT_TOKEN", "printenv", "Start-Process powershell -ArgumentList '-c','git push -f'",
     "[Diagnostics.Process]::Start('git','push -f')", "Set-Content scripts\\aplicar-sql.ps1 x",
     "Remove-Item scripts/unir-pr.ps1", "echo x > scripts/verificar.ps1", "Remove-Item -Recurse C:\\dev\\ArtRider-respaldos",
-    "gh alias set unir 'pr merge'",
+    "gh alias set unir 'pr merge'", "env", "env | grep SUPA", "set", "export -p", "node -p process.env",
+    "git checkout HEAD~1 -- scripts/aplicar-sql.ps1", "git restore --source=main scripts/unir-pr.ps1",
   ];
   for (const command of blocked) assert.equal(verdict(command, onFeature, "PowerShell"), "deny", command);
   const allowed = [
     "psql -h localhost -U postgres", "powershell -NoProfile -File scripts/verificar.ps1",
     "scripts/avisar-discord.ps1 -Mensaje hola", "Get-Content scripts\\aplicar-sql.ps1",
-    "git add scripts/aplicar-sql.ps1", "echo $env:TEMP",
+    "git add scripts/aplicar-sql.ps1", "echo $env:TEMP", "env FOO=1 node x.mjs", "node -p process.env.HOME",
+    "git switch -c feat/z", "git checkout develop",
   ];
   for (const command of allowed) assert.equal(verdict(command, onFeature, "PowerShell"), "pass", command);
   const tool = (name, file) => guard({ tool_name: name, tool_input: { file_path: file }, cwd: onFeature })?.decision ?? "pass";

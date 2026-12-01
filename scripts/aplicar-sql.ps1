@@ -47,10 +47,12 @@ foreach ($archivo in $Sql, $Reversion, $Verificacion) {
     # psql acepta ordenes \ a mitad de linea (\! ejecuta programas).
     if ($externo.Contains('\')) { Stop-Sql "$archivo trae '\' fuera de una cadena (meta-comandos de psql)." }
     if ($externo -match '(?i)(^|;)\s*(begin(\s+(transaction|work))?|commit|rollback|end(\s+(transaction|work))?|start\s+transaction|abort)\s*(;|$)') { Stop-Sql "$archivo trae BEGIN/COMMIT/ROLLBACK." }
+    # La reversion no se ejecuta aqui (solo se guarda): deshacer un CREATE exige DROP.
+    if ($archivo -eq $Reversion) { continue }
     if ($todo -match '(?i)\bdrop\s+(table|schema|database|column|type|sequence|materialized\s+view|owned|role|extension)\b|\btruncate\b|\balter\s+table\b[^;]*\bdrop\b(?!\s+(constraint|not\s+null|default|policy))') {
         Stop-Sql "$archivo es destructivo (DROP/TRUNCATE): lo ejecuta Emilio."
     }
-    if ($todo -match '(?i)\bcascade\b[^;]*;?' -and $todo -match '(?i)\bdrop\b') { Stop-Sql "$archivo usa DROP con CASCADE: lo ejecuta Emilio." }
+    if ($todo -match '(?i)\bdrop\b[^;]*\bcascade\b') { Stop-Sql "$archivo usa DROP con CASCADE: lo ejecuta Emilio." }
     if ($todo -match '(?i)\bexecute\s+(?!function\b|procedure\b|on\b)(format\b|''|\w+\s*(;|\|\||using\b))') { Stop-Sql "$archivo usa SQL dinamico (EXECUTE): lo ejecuta Emilio." }
     foreach ($sentencia in ($todo -split ';')) {
         $borra = $sentencia -match '(?i)\bdelete\s+from\b'
