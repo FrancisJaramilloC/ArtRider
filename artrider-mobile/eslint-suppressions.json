@@ -1,0 +1,96 @@
+{
+  "src/app/(provider)/calendar.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/checkout/[id].tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/components/detail/AddToCartSheet.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "src/components/listing/ImageViewer.tsx": {
+    "react-hooks/immutability": {
+      "count": 3
+    }
+  },
+  "src/components/provider/WizardParts.tsx": {
+    "react-hooks/refs": {
+      "count": 15
+    }
+  },
+  "src/components/ui/Skeleton.tsx": {
+    "react-hooks/refs": {
+      "count": 5
+    }
+  },
+  "src/contexts/ToastContext.tsx": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "src/hooks/useAsyncData.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/hooks/useIsOwnProvider.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/screens/auth/ForgotPasswordScreen.tsx": {
+    "react-hooks/refs": {
+      "count": 9
+    }
+  },
+  "src/screens/auth/ResetPasswordScreen.tsx": {
+    "react-hooks/refs": {
+      "count": 11
+    }
+  },
+  "src/screens/listing/ListingDetailScreen.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/screens/package/PackageDetailScreen.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/screens/profile/EditProfileScreen.tsx": {
+    "react-hooks/refs": {
+      "count": 14
+    }
+  },
+  "src/screens/provider/BecomeProviderScreen.tsx": {
+    "react-hooks/refs": {
+      "count": 13
+    }
+  },
+  "src/screens/provider/CreateListingScreen.tsx": {
+    "react-hooks/refs": {
+      "count": 7
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/screens/provider/CreatePackageScreen.tsx": {
+    "react-hooks/refs": {
+      "count": 7
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  }
+}

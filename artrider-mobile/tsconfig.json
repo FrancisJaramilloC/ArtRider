@@ -18,7 +18,8 @@
     "scripts/test-pricing.ts",
     "scripts/test-partner.ts",
     "scripts/test-listing.ts",
-    "scripts/test-orders.ts"
+    "scripts/test-orders.ts",
+    "scripts/test-calendar.ts"
   ],
   "include": [
     "**/*.ts",

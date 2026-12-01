@@ -8,6 +8,9 @@
 .claude/settings.local.json
 **/.claude/settings.local.json
 
+# Plan de trabajo: solo local, no se publica
+docs/PLAN_DE_TRABAJO.md
+
 # Salida de graphify (grafo generado)
 graphify-out/
 
