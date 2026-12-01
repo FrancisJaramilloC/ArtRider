@@ -7,7 +7,7 @@ Actualizado: 2026-12-01. Repositorio público: sin secretos ni datos de usuarios
 - **1.0:** el respaldo antes de cada cambio ya está en `aplicar-sql.ps1` (esquemas `public` y `auth`) y `desplegar-funcion.ps1`. Sin probar contra el servidor real (A3). No cubre Storage ni hace volcados periódicos. Proyecto de desarrollo aparte: sin decidir (A6).
 - **1.1:** `client-cancel-booking` figura en producción como v2 (actualizada el 2026-11-25) y su código coincide con `develop`. `provider-respond-booking` v3, misma fecha (código no comparado). La rama `fix/pagos-reembolsos` ya no existe. Diferidos registrados en `docs/PLAN_pagos-reembolsos.md` §9. Falta: pruebas en iPhone (A9).
 - **1.2:** SQL y botón «Finalizar» ya estaban en el repo; Ganancias usa la misma regla de fecha en `fix/ganancias-fecha-fin`. Falta confirmar que el SQL está aplicado (A8).
-- **1.3 (sin empezar):** `kushki-charge` figura como v7 (2026-11-25); comprobar qué pasos de la rotación ya están hechos antes de repetirlos.
+- **1.3 (sin empezar):** antes de programar, revisar el estado desplegado de `kushki-charge` (v7, 2026-11-25).
 - **Plan de trabajo:** `docs/PLAN_DE_TRABAJO.md` queda local e ignorado por git (decisión de Emilio).
 - **Regla:** antes de unir un PR con archivos en `supabase/migrations`, comprobar A5 y avisar a Emilio.
 

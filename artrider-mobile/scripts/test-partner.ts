@@ -69,6 +69,7 @@ eq(estado(completada('2026-11-18', '2026-11-18'), lateNight), 'upcoming', 'a las
 eq(estado(completada('2026-11-18', '2026-11-18T00:00:00Z'), noon), 'toCollect', 'end_date con hora cuenta solo el día');
 eq(summarize(toEarningRows([completada('2026-11-19', '2026-11-19')], noon)), { awaitingNet: 0, upcomingNet: 8000, toCollectNet: 0 }, 'una completada antes de tiempo no suma en Por cobrar');
 eq(earningsLabel(completada('2026-11-19', '2026-11-19'), noon), 'Ganarás $80', 'completada antes de tiempo no dice «Ganaste»');
+eq(rowsOfMonth(toEarningRows([completada('2026-11-19', '2026-11-19')], noon), '2026-11', 'upcoming').map((r) => r.id), ['f'], 'completada antes de tiempo sale en el filtro Próximos ingresos');
 assert.ok(!JSON.stringify(rows).includes('9699'), 'el total del Rider nunca llega a las filas del Partner');
 checks += 1;
 

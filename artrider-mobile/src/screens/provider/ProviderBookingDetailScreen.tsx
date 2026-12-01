@@ -52,7 +52,7 @@ function Detail({ booking, onChanged }: { booking: ProviderBooking; onChanged: (
   // El servidor solo deja finalizar desde el día del end_date (hoy en Ecuador); aquí solo se evita ofrecer el botón antes.
   const canFinalize = booking.end_date.slice(0, 10) <= ecuadorTodayKey();
   // null si la reserva ya no cuenta (cancelada / disputa): no se muestra ningún monto.
-  const earning = earningStatusOf(booking) ?resolvePartnerAmount(booking.partner_amount, booking.total_price) : null;
+  const earning = earningStatusOf(booking) ? resolvePartnerAmount(booking.partner_amount, booking.total_price) : null;
   const dailyPartner = earning ? partnerDailyOf(earning.amount, days) : null;
 
   /** Abre el chat existente con este cliente (por reserva, o por equipo + nombre). No crea conversaciones. */
