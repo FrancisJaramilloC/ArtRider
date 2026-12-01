@@ -1,0 +1,27 @@
+# Decisiones del flujo de trabajo
+
+Fecha base: 2026-12-01. Repositorio público: aquí no van secretos ni datos de usuarios.
+
+| # | Decisión | Límites |
+| --- | --- | --- |
+| 1 | Claude Code se encarga de todo, incluido lo delicado. Cambio del 2026-12-01: puede cambiar el Supabase real sin pedir confirmación. | Solo con `aplicar-sql.ps1` (respaldo, transacción, verificación, reversión) y `desplegar-funcion.ps1`. Sigue prohibido: llaves, `db push`/`reset`/`migration repair`, SQL destructivo, cobros reales, ajustes de cuentas, push a `main`/`develop`. Riesgo asumido: plan Free sin backups; el respaldo cubre los esquemas `public` y `auth`, no Storage. |
+| 14 | Gancho PreToolUse con Haiku sobre comandos de riesgo. | Complementa a las reglas y al guard; no se documenta qué pasa si falla o expira, así que no es la barrera principal. |
+| 2 | Sonnet programa; Opus revisa una vez por bloque. | Máximo 2 rondas. Se omite en bloques de solo documentación. `unir-pr.ps1` solo permite omitirla si el PR cambia únicamente `.md`. |
+| 3 | Sesiones cortas, sin `--continue`. | El estado vive en `docs/ESTADO.md`. |
+| 4 | Permisos automáticos sin saltarse los bloqueos. | `--permission-mode auto` desde `scripts/iniciar-claude.ps1` (Claude Code ignora `auto` en el `settings.json` del proyecto; ahí queda `acceptEdits`). Nunca `--dangerously-skip-permissions`. |
+| 5 | Los candados (`.claude/`) los cambia solo Emilio. | El agente propone en `docs/flujo-automatico/claude/` y Emilio aplica con `scripts/aplicar-config-claude.ps1`. |
+| 6 | Se une a `develop` solo con `scripts/unir-pr.ps1`. | Reemplaza la regla anterior «Emilio aprueba cada merge». |
+| 7 | Pruebas con `node:test`/`assert` nativos (`artrider-mobile/scripts/test-*.ts`). | Sin dependencias nuevas; cubren lógica pura. Si algún día se prueban componentes, evaluar `jest-expo`. |
+| 8 | ESLint explícito en el móvil, con línea base `eslint-suppressions.json`. | 99 errores previos de reglas de React Compiler quedan suprimidos; los nuevos fallan. |
+| 9 | Corrida periódica local (`scripts/verificar-periodico.ps1`), no GitHub Actions. | No necesita secretos ni permisos de administrador. Solo corre con el PC encendido. Tarea programada pendiente del «sí» de Emilio. |
+| 10 | Discord: carpeta de estado propia `~\.claude\channels\discord-artrider`. | Token por variable de usuario; lista permitida con una sola cuenta. Avisos por webhook, sin modelo. |
+| 11 | Plugin `ecc` desactivado solo en este proyecto. | Las reglas globales de `~\.claude\rules\ecc` se siguen cargando; `CLAUDE.md` indica no usar sus agentes. |
+| 12 | **rtk y otros filtros de salida: evaluados y descartados por ahora.** | Solo comprimen la salida de Bash, su gancho reescribe comandos y puede chocar con los bloqueos, y para Claude Code solo documentan instalación global. |
+| 13 | graphify: no está instalado (solo existe `.graphifyignore` sin versionar). | No duplica trabajo con el explorador. Si se instala, comparar antes de usar ambos. |
+
+## Límites que no se pueden garantizar
+
+- Las reglas de denegar cubren las formas habituales de un comando; no son una frontera de seguridad. Un script o un programa que abra archivos por su cuenta puede esquivarlas. Los hooks cubren más casos, pero no miran dentro de scripts.
+- El revisor tiene Bash: «solo lectura» lo imponen sus instrucciones y los mismos candados, no la lista de herramientas.
+- `unir-pr.ps1`, `aplicar-sql.ps1` y `desplegar-funcion.ps1` ejecutan por dentro lo que está prohibido directo: su seguridad depende de que no se alteren, y el agente puede editarlos sin pedir permiso.
+- El filtro de SQL destructivo es por texto: no detecta, por ejemplo, un `DELETE` sin `WHERE`.
