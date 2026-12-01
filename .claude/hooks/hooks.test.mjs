@@ -55,18 +55,30 @@ const CASES = {
     [onFeature, "git status\ngit push origin main"], [onFeature, "supabase db push"],
     [onFeature, "pnpm exec supabase db push --linked"], [onFeature, "pnpm dlx supabase@latest db push"],
     [onFeature, "supabase db reset --linked"], [onFeature, "supabase --workdir . migration repair 1"],
-    [onFeature, "supabase db dump"], [onFeature, "psql $DATABASE_URL -c 'select 1'"],
+    [onFeature, "supabase db pull"], [onFeature, "psql $DATABASE_URL -c 'select 1'"],
+    [onFeature, "curl -X POST https://api.kushkipagos.com/card/v1/charges"],
     [onFeature, "psql postgresql://u:p@db.rgjsjesjvxcybprtmhrc.supabase.co:5432/postgres"],
     [onFeature, "curl https://rgjsjesjvxcybprtmhrc.supabase.co/rest/v1/profiles"],
     [onFeature, "node art-rider/check_db.js"],
     [onMain, "git push origin 2>&1"], [onMain, "git push origin > salida.txt"],
     [onFeature, "pnpm exec git push origin main 2>&1 | tail -3"], [onFeature, "cat /c/dev/_privado/a.txt"],
   ],
-  ask: [
+  // Segunda tanda de bloqueos (flujo automático).
+  "deny ": [
     [onFeature, "git push origin develop"], [onFeature, "git push -u origin HEAD:develop"],
     [onDevelop, "git push"], [onDevelop, "git merge feat/x"], [onDevelop, "git pull origin feat/x"],
     [onFeature, "git switch develop && git merge feat/x"], [onFeature, "cat .env"],
     [onFeature, "grep KEY art-rider/.env.local"], [onFeature, "supabase functions deploy kushki-charge"],
+    [onFeature, "pnpm exec supabase functions deploy kushki-charge"], [onFeature, "supabase db reset"],
+    [onFeature, "supabase db push --local"], [onFeature, "supabase migration repair --local 1"],
+    [onFeature, "git add -A"], [onFeature, "git add ."], [onFeature, "git add --all"],
+    [onFeature, "git -C . add -A"], [onFeature, "git commit -am x"], [onFeature, "git commit -a -m x"],
+    [onFeature, "gh pr merge 7 --squash"], [onFeature, "gh secret set X"], [onFeature, "gh repo edit"],
+    [onFeature, "gh api -X PUT repos/o/r/pulls/1/merge"], [onFeature, "cat server.pem"],
+    [onFeature, "cat ./secretos/apns.p8"], [onFeature, "rm -rf node_modules"], [onFeature, "rm -r -f dist"],
+    [onFeature, "npm install"], [onFeature, "npx expo start"], [onFeature, "yarn add x"],
+    [onFeature, "vercel deploy --prod"], [onFeature, "vercel env pull"], [onFeature, "git clean -fd"],
+    [onFeature, "powershell -File scripts/aplicar-config-claude.ps1"],
   ],
   pass: [
     [onFeature, "git push"], [onFeature, "git push -u origin feat/x"], [onDevelop, "git pull"],
@@ -74,15 +86,22 @@ const CASES = {
     [onFeature, "git merge develop"], [onFeature, "git reset HEAD file.ts"], [onMain, "git merge --abort"],
     [onFeature, 'git commit -m "docs: no usar git push --force ni git reset --hard"'],
     [onFeature, "git commit -m \"$(cat <<'EOF'\nfix: algo\n\ngit push origin main (no)\nEOF\n)\""],
-    [onFeature, "echo 'supabase db push'"], [onFeature, "supabase db reset"],
-    [onFeature, "supabase db push --local"], [onFeature, "psql -h localhost -U postgres"],
-    [onFeature, "node -e 'console.log(process.env.HOME)'"],
+    [onFeature, "echo 'supabase db push'"], [onFeature, "supabase start"],
+    [onFeature, "psql -h localhost -U postgres"], [onFeature, "node -e 'console.log(process.env.HOME)'"],
+    [onFeature, "git add scripts/aplicar-config-claude.ps1"], [onFeature, "git add src/a.ts .gitignore"],
+    [onFeature, "git push -u origin chore/x"], [onFeature, "cat .env.example"], [onFeature, "jq .key a.json"],
+    [onFeature, "pnpm add zod"], [onFeature, "rm -f salida.txt"], [onFeature, "git clean -n"],
+    [onFeature, "gh pr create --base develop --fill"], [onFeature, "gh pr checks 7"],
+    [onFeature, "supabase db dump --linked -f ../respaldo.sql"], [onFeature, "supabase functions list"],
+    [onFeature, "powershell -File scripts/aplicar-sql.ps1 -Sql a.sql -Reversion b.sql -Verificacion c.sql"],
+    [onFeature, "powershell -File scripts/desplegar-funcion.ps1 -Nombre x -ProyectoRef abc"],
+    [onFeature, "curl https://api-uat.kushkipagos.com/ping"],
   ],
 };
 
 for (const [expected, cases] of Object.entries(CASES)) {
   for (const [cwd, command] of cases) {
-    test(`${expected}: ${command}`, () => assert.equal(verdict(command, cwd), expected));
+    test(`${expected}: ${command}`, () => assert.equal(verdict(command, cwd), expected.trim()));
   }
 }
 
@@ -98,25 +117,20 @@ const NEW_CASES = {
     "git checkout HEAD -- .claude/settings.json", "git restore .", "git rm -r .claude",
     "git diff --output=.claude/settings.json", "echo x > artrider-mobile/.claude/settings.json",
   ],
-  ask: [
-    "pnpm dlx expo-doctor@latest", "pnpm add zod", "pnpm -C art-rider add zod", "pnpm remove zod", "pnpm rm zod",
-    "pnpm exec eslint .", "pnpm --dir art-rider exec next build", "pnpm install lodash",
-    "pnpm i -D vitest", "git clean -fd", "git clean -n", "git -C . clean -x",
-    "git worktree remove --force ../w", "git worktree remove ../w -f",
-  ],
+  "deny ": ["git worktree remove --force ../w", "git worktree remove ../w -f"],
   pass: [
-    "pnpm install", "pnpm install --frozen-lockfile", "pnpm exec tsc --noEmit", "pnpm lint", "pnpm test",
+    "pnpm exec eslint .", "pnpm install", "pnpm install --frozen-lockfile", "pnpm exec tsc --noEmit", "pnpm lint", "pnpm test",
     "pnpm typecheck", "pnpm --dir art-rider exec tsc --noEmit", "git worktree remove ../w",
     "cat .claude/settings.json", "ls .claude/hooks 2>/dev/null", "grep deny .claude/settings.json | head",
     "node --test .claude/hooks/hooks.test.mjs", "git add .claude", "git diff -- .claude",
     'git commit -m "chore: protege .claude/"', "cat .claude/settings.json > copia.json",
-    "echo x > ~/.claude/projects/p/memory/a.md", "rm -rf node_modules", "git restore src/a.ts",
+    "echo x > ~/.claude/projects/p/memory/a.md", "git restore src/a.ts",
   ],
 };
 
 for (const [expected, commands] of Object.entries(NEW_CASES)) {
   for (const command of commands) {
-    test(`${expected}: ${command}`, () => assert.equal(verdict(command, withConfig), expected));
+    test(`${expected}: ${command}`, () => assert.equal(verdict(command, withConfig), expected.trim()));
   }
 }
 
@@ -129,7 +143,9 @@ test("PowerShell: escritura en .claude/", () => {
   assert.equal(run("[IO.File]::WriteAllText('.claude/settings.json', 'x')"), "deny");
   assert.equal(run("Remove-Item -Recurse -Force ."), "deny");
   assert.equal(run("Get-Content .claude\\settings.json"), "pass");
-  assert.equal(run("pnpm add zod"), "ask");
+  assert.equal(run("pnpm add zod"), "pass");
+  assert.equal(run("Remove-Item -Recurse -Force node_modules"), "deny");
+  assert.equal(run("Remove-Item salida.txt -Force"), "pass");
 });
 
 test("herramientas que escriben en .claude/", () => {
@@ -146,19 +162,46 @@ test("herramientas que escriben en .claude/", () => {
 });
 
 test("settings.json: reglas de permisos", () => {
-  const { allow, ask, deny } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url))).permissions;
+  const { allow, deny } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url))).permissions;
   for (const shell of ["Bash", "PowerShell"]) {
-    assert.ok(!allow.includes(`${shell}(pnpm *)`));
-    for (const rule of ["pnpm install", "pnpm exec tsc *", "pnpm lint *", "pnpm test *", "pnpm typecheck *"]) {
+    for (const rule of ["pnpm *", "git status *", "git push -u origin feat/*", "gh pr create *"]) {
       assert.ok(allow.includes(`${shell}(${rule})`), rule);
     }
-    for (const rule of ["pnpm dlx *", "pnpm add *", "pnpm remove *", "git clean *", "git worktree remove --force *"]) {
-      assert.ok(ask.includes(`${shell}(${rule})`), rule);
+    for (const rule of ["gh pr merge *", "git push --force *", "git add -A *", "git add .", "supabase db push *",
+      "supabase db reset *", "supabase migration repair *", "supabase functions deploy *", "npm *"]) {
+      assert.ok(deny.includes(`${shell}(${rule})`), rule);
     }
   }
+  assert.ok(deny.includes("Read(//**/.env)"));
   for (const target of ["settings.json", "settings.local.json", "hooks/**"]) {
     assert.ok(deny.includes(`Edit(/.claude/${target})`), target);
   }
+});
+
+test("huecos hallados en revisión", () => {
+  const blocked = [
+    "psql -h localhost $env:DESTINO", "psql -h localhost -d postgresql://u:p@db.ejemplo.com/postgres",
+    "psql -h localhost host=db.ejemplo.com", "pg_dump -h db.ejemplo.com localhost",
+    "[Environment]::GetEnvironmentVariable('SUPABASE_DB_URL_ARTRIDER','User')", "Get-ChildItem env:",
+    "echo $env:DISCORD_BOT_TOKEN", "printenv", "Start-Process powershell -ArgumentList '-c','git push -f'",
+    "[Diagnostics.Process]::Start('git','push -f')", "Set-Content scripts\\aplicar-sql.ps1 x",
+    "Remove-Item scripts/unir-pr.ps1", "echo x > scripts/verificar.ps1", "Remove-Item -Recurse C:\\dev\\ArtRider-respaldos",
+    "gh alias set unir 'pr merge'", "env", "env | grep SUPA", "set", "export -p", "node -p process.env",
+    "git checkout HEAD~1 -- scripts/aplicar-sql.ps1", "git restore --source=main scripts/unir-pr.ps1",
+  ];
+  for (const command of blocked) assert.equal(verdict(command, onFeature, "PowerShell"), "deny", command);
+  const allowed = [
+    "psql -h localhost -U postgres", "powershell -NoProfile -File scripts/verificar.ps1",
+    "scripts/avisar-discord.ps1 -Mensaje hola", "Get-Content scripts\\aplicar-sql.ps1",
+    "git add scripts/aplicar-sql.ps1", "echo $env:TEMP", "env FOO=1 node x.mjs", "node -p process.env.HOME",
+    "git switch -c feat/z", "git checkout develop",
+  ];
+  for (const command of allowed) assert.equal(verdict(command, onFeature, "PowerShell"), "pass", command);
+  const tool = (name, file) => guard({ tool_name: name, tool_input: { file_path: file }, cwd: onFeature })?.decision ?? "pass";
+  assert.equal(tool("Edit", "C:\\dev\\ArtRider\\scripts\\unir-pr.ps1"), "deny");
+  assert.equal(tool("Read", "C:\\dev\\ArtRider\\scripts\\unir-pr.ps1"), "pass");
+  assert.equal(tool("Read", "C:\\dev\\ArtRider-respaldos\\a\\antes.dump"), "deny");
+  assert.equal(tool("Write", "C:\\dev\\ArtRider-respaldos\\a\\x.sql"), "deny");
 });
 
 test("PowerShell: separadores, here-strings y anidados", () => {
@@ -175,7 +218,8 @@ test("herramientas de archivos: carpeta privada y .env", () => {
   assert.equal(run("Read", { file_path: "C:\\dev\\_privado\\a.txt" }), "deny");
   assert.equal(run("Write", { file_path: "..\\_privado\\a.txt", content: "x" }), "deny");
   assert.equal(run("Grep", { pattern: "x", path: "C:\\dev" }), "deny");
-  assert.equal(run("Read", { file_path: "C:\\dev\\ArtRider\\artrider-mobile\\.env" }), "ask");
+  assert.equal(run("Read", { file_path: "C:\\dev\\ArtRider\\artrider-mobile\\.env" }), "deny");
+  assert.equal(run("Edit", { file_path: "C:\\dev\\ArtRider\\llaves\\a.p8" }), "deny");
   assert.equal(run("Grep", { pattern: "_privado" }), "pass");
   assert.equal(run("Edit", { file_path: "C:\\dev\\ArtRider\\README.md", new_string: "_privado" }), "pass");
 });
@@ -186,15 +230,17 @@ test("MCP de Supabase", () => {
   assert.equal(run("execute_sql", { project_id: "rgjsjesjvxcybprtmhrc" }), "deny");
   assert.equal(run("apply_migration"), "deny");
   assert.equal(run("merge_branch", { branch_id: "b" }), "deny");
-  assert.equal(run("execute_sql", { project_id: "otro" }), "ask");
+  assert.equal(run("execute_sql", { project_id: "otro" }), "pass");
+  assert.equal(run("deploy_edge_function"), "deny");
+  assert.equal(run("create_branch", { project_id: "rgjsjesjvxcybprtmhrc" }), "deny");
   assert.equal(run("search_docs"), "pass");
 });
 
-test("gh pr merge según la rama base", () => {
-  const withBase = (base) => checkGh({ args: ["pr", "merge", "7"], cwd: "." }, () => ({ status: 0, stdout: base }));
-  assert.equal(withBase("main").decision, "deny");
-  assert.equal(withBase("develop").decision, "ask");
-  assert.equal(checkGh({ args: ["pr", "merge"], cwd: "." }, () => ({ status: 1 })).decision, "deny");
+test("gh pr merge suelto siempre bloqueado", () => {
+  for (const args of [["pr", "merge"], ["pr", "merge", "7", "--squash"]]) {
+    assert.equal(checkGh({ args, cwd: "." }).decision, "deny");
+  }
+  assert.equal(checkGh({ args: ["pr", "view", "7"], cwd: "." }), null);
 });
 
 test("commit: solo revisa los paquetes con cambios y bloquea si tsc falla", () => {
@@ -213,12 +259,12 @@ test("commit: solo revisa los paquetes con cambios y bloquea si tsc falla", () =
   assert.deepEqual([...new Set(checked)], ["art-rider"]);
 });
 
-test("proceso real: exit 2 al bloquear, JSON al preguntar, bloqueo si la entrada es inválida", () => {
+test("proceso real: exit 2 al bloquear, silencio al permitir, bloqueo si la entrada es inválida", () => {
   const script = fileURLToPath(new URL("./guard.mjs", import.meta.url));
   const run = (input) => spawnSync(process.execPath, [script], { input, encoding: "utf8" });
   const event = (command) => JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: onFeature });
   assert.equal(run(event("git reset --hard")).status, 2);
-  assert.match(run(event("git push origin develop")).stdout, /"permissionDecision":"ask"/);
+  assert.equal(run(event("git worktree remove -f ../w")).status, 2);
   assert.equal(run(event("git status")).stdout, "");
   assert.equal(run("no es json").status, 2);
 });
@@ -237,7 +283,7 @@ test("commit y commit --amend bloqueados en develop y main", () => {
   assert.equal(verdict('git switch -c feat/y && git commit -m "x"', onDevelop), "pass");
 });
 
-test("gh api: escrituras y merges piden permiso; lecturas pasan", () => {
+test("gh api: escrituras y merges bloqueados; lecturas pasan", () => {
   const asks = [
     "gh api -X POST repos/o/r/pulls/1/reviews", "gh api --method PUT repos/o/r/pulls/1/merge",
     "gh api --method=patch repos/o/r/pulls/1", "gh api -XDELETE repos/o/r/git/refs/heads/x",
@@ -249,7 +295,7 @@ test("gh api: escrituras y merges piden permiso; lecturas pasan", () => {
     "gh api repos/o/r/pulls/1", "gh api -X GET repos/o/r/pulls", "gh api --method GET repos/o/r/commits",
     "gh api repos/o/r/pulls --jq '.[0].number'", "gh api user", "gh pr view 20",
   ];
-  for (const command of asks) assert.equal(verdict(command, onFeature), "ask", command);
+  for (const command of asks) assert.equal(verdict(command, onFeature), "deny", command);
   for (const command of passes) assert.equal(verdict(command, onFeature), "pass", command);
-  assert.equal(verdict("gh api -X POST repos/o/r/merges", onFeature, "PowerShell"), "ask");
+  assert.equal(verdict("gh api -X POST repos/o/r/merges", onFeature, "PowerShell"), "deny");
 });

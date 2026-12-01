@@ -1,4 +1,4 @@
-// Carpeta privada (bloqueada) y archivos .env (piden permiso).
+// Carpeta privada, archivos .env y llaves: bloqueados.
 import path from "node:path";
 import { toPath } from "./shell.mjs";
 
@@ -6,7 +6,9 @@ export const PRIVATE_DIR = "C:\\dev\\_privado";
 
 const PRIVATE_NAME = path.basename(PRIVATE_DIR.replace(/\\/g, "/")).toLowerCase();
 const PATH_KEYS = ["file_path", "filePath", "path", "notebook_path", "paths", "file_paths", "root", "out_dir"];
-const ENV_FILE = /(^|[\\/=:@<>])(\.env(\.[\w.-]+)?|(?!process\.|meta\.)[\w-]+\.env)$/i;
+const ENV_FILE = /(^|[\\/=:@<>])(\.env(?!\.example$)(\.[\w.-]+)?|(?!process\.|meta\.)[\w-]+\.env)$/i;
+/** Llaves y certificados. «.key» solo con ruta delante, para no confundirlo con propiedades (item.key). */
+const KEY_FILE = /(\.(pem|p8|p12|pfx|jks|keystore|mobileprovision)|[\\/][\w.-]+\.key|(^|[\\/])id_(rsa|ed25519))$/i;
 
 const normalize = (p) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 const isInside = (child, parent) => child === parent || child.startsWith(`${parent}/`);
@@ -31,11 +33,11 @@ export function checkPrivate(toolName, input, cwd) {
 }
 
 export function checkEnv(toolName, input, invocations) {
-  const ask = { decision: "ask", reason: "este comando o herramienta accede a un archivo .env." };
+  const deny = { decision: "deny", reason: "acceso a archivos .env o de llaves prohibido." };
   const candidates = [
     ...pathValues(input),
     ...(toolName === "Grep" || toolName === "Glob" ? [input.glob, toolName === "Glob" ? input.pattern : null] : []),
     ...invocations.flatMap((call) => call.args),
   ];
-  return candidates.some((c) => typeof c === "string" && ENV_FILE.test(c)) ? ask : null;
+  return candidates.some((c) => typeof c === "string" && (ENV_FILE.test(c) || KEY_FILE.test(c))) ? deny : null;
 }

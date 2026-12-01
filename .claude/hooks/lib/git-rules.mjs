@@ -1,9 +1,7 @@
-// Reglas de git y gh. Cada regla devuelve null o { decision: "deny" | "ask", reason }.
-import { spawnSync } from "node:child_process";
+// Reglas de git y gh. Cada regla devuelve null o { decision: "deny", reason }.
 import { git } from "./shell.mjs";
 
 const deny = (reason) => ({ decision: "deny", reason });
-const ask = (reason) => ({ decision: "ask", reason });
 const shortName = (ref) => ref.replace(/^\+/, "").replace(/^(refs\/)?heads\//, "");
 const positionals = (args, valueOptions = []) =>
   args.filter((a, i) => !a.startsWith("-") && !valueOptions.includes(args[i - 1]));
@@ -37,13 +35,20 @@ function checkPush(call) {
   const targets = pushTargets(call);
   if (targets.includes("main")) return deny("git push sobre main está prohibido.");
   if (targets.some((t) => t === "" || t.includes("*"))) return deny("destino de push amplio o ambiguo: nombra la rama.");
-  return targets.includes("develop") ? ask("git push a develop.") : null;
+  return targets.includes("develop") ? deny("git push a develop está prohibido: abre un PR.") : null;
 }
 
 function checkMerge({ args, branches }) {
   if (isRecovery(args)) return null;
   if (branches.includes("main")) return deny("git merge sobre main está prohibido.");
-  return branches.includes("develop") ? ask("git merge hacia develop.") : null;
+  return branches.includes("develop") ? deny("git merge sobre develop está prohibido: abre un PR.") : null;
+}
+
+/** Solo rutas explícitas: nada de añadir todo el árbol. */
+function checkAdd({ args }) {
+  const everything = args.some((a) => /^(\.|\.[\\/]|:\/|\*)$/.test(a) || /^-[A-Za-z]*A/.test(a)
+    || ["--all", "--no-ignore-removal"].some((f) => isLong(a, f)));
+  return everything ? deny("git add -A / git add . están prohibidos: usa rutas explícitas.") : null;
 }
 
 function checkPull({ args, branches }) {
@@ -55,7 +60,7 @@ function checkPull({ args, branches }) {
     if (!safe) return deny("en main solo se permite `git pull --ff-only` (sin otra rama). Si cambias de rama en el mismo comando, sepáralo.");
   }
   return branches.includes("develop") && refs.some((r) => shortName(r) !== "develop")
-    ? ask("git pull de otra rama hacia develop (es un merge).") : null;
+    ? deny("git pull de otra rama sobre develop (es un merge) está prohibido.") : null;
 }
 
 function checkRebase({ args, branches }) {
@@ -85,15 +90,18 @@ function checkRefMove({ sub, args }) {
   return moves[sub]?.() ? deny(`git ${sub} que modifica main está prohibido.`) : null;
 }
 
-function checkCommit({ branches }) {
-  return branches.some((b) => b === "develop" || b === "main")
-    ? deny("No se commitea en develop ni en main: crea una rama desde develop") : null;
+function checkCommit({ branches, args }) {
+  if (branches.some((b) => b === "develop" || b === "main")) {
+    return deny("No se commitea en develop ni en main: crea una rama desde develop");
+  }
+  const takesAll = args.some((a) => a === "--all" || /^-[nsqve]*a[nsqvem]*$/.test(a));
+  return takesAll ? deny("git commit -a está prohibido: añade rutas explícitas.") : null;
 }
 
-/** gh api: solo las lecturas (GET sin campos) pasan sin preguntar. */
+/** gh api: solo las lecturas (GET sin campos). */
 function checkGhApi(args) {
-  const writes = ask("gh api que puede escribir o mezclar.");
-  if (args.some((a) => a.includes("$"))) return ask("gh api con variables: no se puede verificar.");
+  const writes = deny("gh api que puede escribir (ajustes o merges): lo ejecuta Emilio.");
+  if (args.some((a) => a.includes("$"))) return deny("gh api con variables: no se puede verificar.");
   for (let i = 0; i < args.length; i += 1) {
     const method = args[i].match(/^(?:-X|--method)=?(.*)$/);
     if (method && (method[1] || args[i + 1] || "").toUpperCase() !== "GET") return writes;
@@ -102,7 +110,7 @@ function checkGhApi(args) {
   return args.some((a) => /\/merges?(\/|\?|$)/i.test(a)) ? writes : null;
 }
 
-const GIT_RULES = { commit: checkCommit, push: checkPush, merge: checkMerge, pull: checkPull, rebase: checkRebase, reset: checkReset };
+const GIT_RULES = { add: checkAdd, stage: checkAdd, commit: checkCommit, push: checkPush, merge: checkMerge, pull: checkPull, rebase: checkRebase, reset: checkReset };
 
 export function checkGit(call) {
   if (call.inlineAlias) return deny("git -c alias.* oculta el subcomando.");
@@ -110,17 +118,13 @@ export function checkGit(call) {
   return GIT_RULES[call.sub]?.(call) ?? checkRefMove(call);
 }
 
-export function checkGh({ args, cwd }, run = spawnSync) {
-  const [group, action, ...rest] = args;
+/** Subcomandos de gh que cambian ajustes de la cuenta o del repositorio. */
+const GH_SETTINGS = { secret: /^(set|delete|remove)$/, variable: /^(set|delete)$/, repo: /^(edit|delete|rename|archive|unarchive)$/,
+  workflow: /^(run|enable|disable)$/, alias: /^(set|import|delete)$/, release: /^(create|delete|edit|upload)$/, ruleset: /^(create|delete|edit)$/ };
+
+export function checkGh({ args }) {
+  const [group, action] = args;
   if (group === "api") return checkGhApi(args.slice(1));
-  if (group !== "pr" || action !== "merge") return null;
-  const selector = positionals(rest, ["-R", "--repo", "-b", "--body", "-t", "--subject", "-F", "--body-file"])[0];
-  const repoAt = rest.findIndex((a) => a === "-R" || a === "--repo");
-  const query = ["pr", "view", ...(selector ? [selector] : []), "--json", "baseRefName", "-q", ".baseRefName",
-    ...(repoAt === -1 ? [] : ["--repo", rest[repoAt + 1]])];
-  const result = run("gh", query, { cwd, encoding: "utf8", timeout: 20000 });
-  const base = result.status === 0 ? result.stdout.trim() : null;
-  if (!base) return deny("no se pudo comprobar la rama base del PR; no se permite el merge.");
-  if (base === "main") return deny("gh pr merge hacia main está prohibido.");
-  return ask(`gh pr merge hacia ${base}.`);
+  if (group === "pr" && action === "merge") return deny("gh pr merge suelto está prohibido: usa scripts/unir-pr.ps1.");
+  return GH_SETTINGS[group]?.test(action ?? "") ? deny(`gh ${group} ${action} cambia ajustes: lo ejecuta Emilio.`) : null;
 }

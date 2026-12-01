@@ -232,6 +232,9 @@ export function analyze(command, { cwd, shell }, state = { cwd, branches: null }
     if (words.length && baseName(words[0]) === "pnpm") {
       found.push({ name: "pnpm-cli", args: words.slice(1), cwd: runCwd });
     }
+    if (words.length && /^(npm|npx|yarn)$/.test(baseName(words[0]))) {
+      found.push({ name: "paquetes-prohibidos", args: words.slice(1), cwd: runCwd });
+    }
     for (let hop = 0; hop < 4 && words.length; hop += 1) {
       const inner = unwrapRunner(baseName(words[0]), words.slice(1));
       if (!inner) break;
