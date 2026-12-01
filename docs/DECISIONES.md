@@ -23,5 +23,7 @@ Fecha base: 2026-12-01. Repositorio público: aquí no van secretos ni datos de 
 
 - Las reglas de denegar cubren las formas habituales de un comando; no son una frontera de seguridad. Un script o un programa que abra archivos por su cuenta puede esquivarlas. Los hooks cubren más casos, pero no miran dentro de scripts.
 - El revisor tiene Bash: «solo lectura» lo imponen sus instrucciones y los mismos candados, no la lista de herramientas.
-- `unir-pr.ps1`, `aplicar-sql.ps1` y `desplegar-funcion.ps1` ejecutan por dentro lo que está prohibido directo: su seguridad depende de que no se alteren, y el agente puede editarlos sin pedir permiso.
-- El filtro de SQL destructivo es por texto: no detecta, por ejemplo, un `DELETE` sin `WHERE`.
+- `unir-pr.ps1`, `aplicar-sql.ps1` y `desplegar-funcion.ps1` ejecutan por dentro lo que está prohibido directo: su seguridad depende de que no se alteren, .
+- El filtro de SQL destructivo es por texto (DROP de datos, TRUNCATE, `DELETE`/`UPDATE` sin `WHERE`, SQL dinámico): un `WHERE` demasiado amplio o una función que borre al llamarse pasan.
+- El bloqueo de secretos y de procesos hijos también es por texto. Un programa que lea el entorno por su cuenta puede esquivarlo, porque las variables de usuario están en el proceso de Claude.
+- Los scripts del flujo y la carpeta de respaldos quedan protegidos al aplicar la configuración; desde entonces solo Emilio cambia esos scripts.

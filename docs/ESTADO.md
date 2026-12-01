@@ -3,12 +3,13 @@
 Actualizado: 2026-12-01. Repositorio público: sin secretos ni datos de usuarios.
 
 - **Rama:** `chore/flujo-automatico` (encima de `chore/agentes-claude`, PR #21; incluye `docs/reglas-agentes`, PR #20).
-- **Bloques hechos:** ninguno unido. 0.1 en PR, falta aplicar la configuración. 0.2 parcial: pruebas de lógica pura hechas; faltan las de RLS (dependen de A4).
-- **Siguiente paso:** Emilio hace A1 → el agente commitea `.claude/`, revisión Opus y unión con `unir-pr.ps1` → bloques 1.0, 1.1, 1.2.
+- **Bloques hechos:** ninguno unido. 0.1 en revisión (ronda 1: BLOQUEA, corregido; falta ronda 2). 0.2 parcial: pruebas de lógica pura hechas; faltan las de RLS (dependen de A4).
+- **Configuración:** primera versión aplicada y comprobada en vivo (bloqueos y filtro Haiku funcionan). Hay una segunda versión con las correcciones.
+- **Siguiente paso:** Emilio repite A1 → el agente commitea `.claude/` y une con `unir-pr.ps1` → bloques 1.0, 1.1, 1.2.
 
 ## Pendientes de Emilio
 
-### A1. Activar la configuración (bloquea la unión del montaje)
+### A1. Aplicar la segunda versión de la configuración (bloquea la unión del montaje)
 Dónde: PowerShell en `C:\dev\ArtRider`, rama `chore/flujo-automatico`.
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\aplicar-config-claude.ps1

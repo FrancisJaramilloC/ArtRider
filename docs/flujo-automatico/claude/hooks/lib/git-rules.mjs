@@ -120,7 +120,7 @@ export function checkGit(call) {
 
 /** Subcomandos de gh que cambian ajustes de la cuenta o del repositorio. */
 const GH_SETTINGS = { secret: /^(set|delete|remove)$/, variable: /^(set|delete)$/, repo: /^(edit|delete|rename|archive|unarchive)$/,
-  workflow: /^(run|enable|disable)$/, release: /^(create|delete|edit|upload)$/, ruleset: /^(create|delete|edit)$/ };
+  workflow: /^(run|enable|disable)$/, alias: /^(set|import|delete)$/, release: /^(create|delete|edit|upload)$/, ruleset: /^(create|delete|edit)$/ };
 
 export function checkGh({ args }) {
   const [group, action] = args;

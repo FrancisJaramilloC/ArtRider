@@ -34,7 +34,10 @@ if ($cambios.Count -or $nuevos.Count) { Stop-Union 'hay cambios sin commitear.' 
 if ((git rev-parse HEAD) -ne $datos.headRefOid) { Stop-Union 'el checkout no coincide con la cabeza del PR (haz push o cambia de rama).' }
 
 if ($SinRevision) {
-    $conLogica = @($datos.files | Where-Object { $_.path -notmatch '\.md$' })
+    # Las reglas del agente y sus prompts son logica aunque sean .md.
+    $conLogica = @($datos.files | Where-Object {
+        $_.path -notmatch '\.md$' -or $_.path -match '(^|/)(CLAUDE|AGENTS)\.md$|(^|/)\.claude/|^docs/flujo-automatico/'
+    })
     if ($conLogica.Count) { Stop-Union "-SinRevision solo vale para documentacion; hay otros archivos ($($conLogica[0].path))." }
     $comentario = 'Revisión omitida: el PR solo cambia documentación.'
 } else {

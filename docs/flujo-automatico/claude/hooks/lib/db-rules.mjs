@@ -43,11 +43,24 @@ function checkSupabase(args) {
   return null;
 }
 
+/** Todo destino indicado debe ser local: una cadena de conexión manda sobre -h. */
+function onlyLocal(args) {
+  if (args.some((a) => a.includes("$") || a.includes("%"))) return false;
+  const targets = args.flatMap((a, i) => {
+    if (/^(-h|--host)$/.test(a)) return [`host=${args[i + 1] ?? ""}`];
+    const joined = /^(?:-h|--host=)(.+)$/.exec(a);
+    if (joined) return [`host=${joined[1]}`];
+    return /postgres(ql)?:\/\/|(^|\s)(host|hostaddr|service)=/i.test(a) ? [a.replace(/^(-d|--dbname=)/, "")] : [];
+  });
+  const isLocal = (t) => LOCAL_HOST.test(t) && !/(host|hostaddr)=(?!localhost|127\.0\.0\.1|\[::1\])|service=|[?&]host/i.test(t);
+  return targets.length > 0 && targets.every(isLocal);
+}
+
 export function checkDatabase({ name, args }) {
   if (name === "supabase") return checkSupabase(args);
   const text = args.join(" ");
-  if (SQL_CLIENTS.has(name) && !args.some((a) => LOCAL_HOST.test(a))) {
-    return deny(`${name} sin host local explícito. Contra la base real usa scripts/aplicar-sql.ps1.`);
+  if (SQL_CLIENTS.has(name) && !onlyLocal(args)) {
+    return deny(`${name} solo con destino local explícito y sin variables. Contra la base real usa scripts/aplicar-sql.ps1.`);
   }
   // Cobros y reembolsos reales: la API de producción de Kushki (UAT es api-uat.kushkipagos.com).
   if (HTTP_CLIENTS.has(name) && /\/\/api\.kushkipagos\.com/i.test(text)) {

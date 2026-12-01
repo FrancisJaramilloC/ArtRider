@@ -178,6 +178,30 @@ test("settings.json: reglas de permisos", () => {
   }
 });
 
+test("huecos hallados en revisión", () => {
+  const blocked = [
+    "psql -h localhost $env:DESTINO", "psql -h localhost -d postgresql://u:p@db.ejemplo.com/postgres",
+    "psql -h localhost host=db.ejemplo.com", "pg_dump -h db.ejemplo.com localhost",
+    "[Environment]::GetEnvironmentVariable('SUPABASE_DB_URL_ARTRIDER','User')", "Get-ChildItem env:",
+    "echo $env:DISCORD_BOT_TOKEN", "printenv", "Start-Process powershell -ArgumentList '-c','git push -f'",
+    "[Diagnostics.Process]::Start('git','push -f')", "Set-Content scripts\\aplicar-sql.ps1 x",
+    "Remove-Item scripts/unir-pr.ps1", "echo x > scripts/verificar.ps1", "Remove-Item -Recurse C:\\dev\\ArtRider-respaldos",
+    "gh alias set unir 'pr merge'",
+  ];
+  for (const command of blocked) assert.equal(verdict(command, onFeature, "PowerShell"), "deny", command);
+  const allowed = [
+    "psql -h localhost -U postgres", "powershell -NoProfile -File scripts/verificar.ps1",
+    "scripts/avisar-discord.ps1 -Mensaje hola", "Get-Content scripts\\aplicar-sql.ps1",
+    "git add scripts/aplicar-sql.ps1", "echo $env:TEMP",
+  ];
+  for (const command of allowed) assert.equal(verdict(command, onFeature, "PowerShell"), "pass", command);
+  const tool = (name, file) => guard({ tool_name: name, tool_input: { file_path: file }, cwd: onFeature })?.decision ?? "pass";
+  assert.equal(tool("Edit", "C:\\dev\\ArtRider\\scripts\\unir-pr.ps1"), "deny");
+  assert.equal(tool("Read", "C:\\dev\\ArtRider\\scripts\\unir-pr.ps1"), "pass");
+  assert.equal(tool("Read", "C:\\dev\\ArtRider-respaldos\\a\\antes.dump"), "deny");
+  assert.equal(tool("Write", "C:\\dev\\ArtRider-respaldos\\a\\x.sql"), "deny");
+});
+
 test("PowerShell: separadores, here-strings y anidados", () => {
   assert.equal(verdict("git status; if ($?) { git push origin main }", onFeature, "PowerShell"), "deny");
   assert.equal(verdict("& git.exe reset --hard", onFeature, "PowerShell"), "deny");

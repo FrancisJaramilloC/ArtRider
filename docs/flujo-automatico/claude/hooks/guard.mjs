@@ -3,6 +3,7 @@
 import { pathToFileURL } from "node:url";
 import { checkClaudeDir } from "./lib/claude-rules.mjs";
 import { checkDatabase, checkSupabaseMcp } from "./lib/db-rules.mjs";
+import { checkGates } from "./lib/gate-rules.mjs";
 import { checkGh, checkGit } from "./lib/git-rules.mjs";
 import { runHook, SHELL_TOOLS } from "./lib/hook-io.mjs";
 import { checkEnv, checkPrivate } from "./lib/path-rules.mjs";
@@ -29,6 +30,7 @@ export function evaluate({ tool_name: toolName, tool_input: input = {}, cwd = pr
   const runsApply = SHELL_TOOLS.has(toolName) && APPLY_SCRIPT.test(input.command ?? "");
   const verdicts = [
     runsApply ? { decision: "deny", reason: "scripts/aplicar-config-claude.ps1 lo ejecuta Emilio." } : null,
+    checkGates(toolName, input, invocations, SHELL_TOOLS.has(toolName)),
     checkPrivate(toolName, input, cwd),
     checkClaudeDir(toolName, input, invocations, cwd),
     ...invocations.map(checkInvocation),
