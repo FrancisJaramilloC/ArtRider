@@ -47,17 +47,28 @@ const dinero = [
   money('CANCELLED', 8000, 9699, 'x'),
   money('DISPUTE', 8000, 9699, 'd'),
 ];
-const rows = toEarningRows(dinero);
+const rows = toEarningRows(dinero, noon);
 eq(rows.map((r) => r.id), ['a', 'u1', 'u2', 'c1', 'c2-antigua'], 'canceladas y disputas no suman');
 eq(summarize(rows), { awaitingNet: 8000, upcomingNet: 24000, toCollectNet: 16000 }, 'pendiente / próximos ingresos / por cobrar (la antigua cuenta 8400 ÷ 1.05 = 8000)');
 eq(rows.find((r) => r.id === 'c2-antigua')?.estimated, true, 'reserva antigua marcada aprox.');
 eq(rows.find((r) => r.id === 'c1')?.estimated, false, 'reserva nueva exacta');
 eq(rowsOfMonth(rows, '2026-11', 'toCollect').map((r) => r.id), ['c2-antigua'], 'filtro Por cobrar del mes');
 eq(rowsOfMonth(rows, '2026-11', 'upcoming').map((r) => r.id), ['u1', 'u2'], 'filtro Próximos ingresos del mes');
-eq(earningsLabel(money('ACTIVE', 8000, 9699, 'l')), 'Ganarás $80', 'etiqueta futura');
-eq(earningsLabel(money('COMPLETED', 8000, 9699, 'l')), 'Ganaste $80', 'etiqueta completada');
-eq(earningsLabel(money('COMPLETED', null, 8400, 'l')), 'Ganaste $80 (aprox.)', 'etiqueta aproximada');
-eq(earningsLabel(money('CANCELLED', 8000, 9699, 'l')), null, 'cancelada no muestra monto');
+eq(earningsLabel(money('ACTIVE', 8000, 9699, 'l'), noon), 'Ganarás $80', 'etiqueta futura');
+eq(earningsLabel(money('COMPLETED', 8000, 9699, 'l', '2026-11-10'), noon), 'Ganaste $80', 'etiqueta completada');
+eq(earningsLabel(money('COMPLETED', null, 8400, 'l', '2026-11-10'), noon), 'Ganaste $80 (aprox.)', 'etiqueta aproximada');
+eq(earningsLabel(money('CANCELLED', 8000, 9699, 'l'), noon), null, 'cancelada no muestra monto');
+
+// Misma regla que «Finalizar»: solo es dinero ganado desde el día del end_date (hoy en Ecuador).
+const completada = (start: string, end: string): B => ({ ...money('COMPLETED', 8000, 9699, 'f', start), end_date: end }) as B;
+const estado = (b: B, now: Date) => toEarningRows([b], now)[0]?.status;
+eq(estado(completada('2026-11-18', '2026-11-18'), noon), 'toCollect', 'termina hoy = por cobrar');
+eq(estado(completada('2026-11-19', '2026-11-19'), noon), 'upcoming', 'termina mañana = próximos ingresos');
+eq(estado(completada('2026-11-16', '2026-11-20'), noon), 'upcoming', 'empezó pero no ha terminado = próximos ingresos');
+eq(estado(completada('2026-11-18', '2026-11-18'), lateNight), 'upcoming', 'a las 23:30 del 17 la del 18 aún no es dinero ganado');
+eq(estado(completada('2026-11-18', '2026-11-18T00:00:00Z'), noon), 'toCollect', 'end_date con hora cuenta solo el día');
+eq(summarize(toEarningRows([completada('2026-11-19', '2026-11-19')], noon)), { awaitingNet: 0, upcomingNet: 8000, toCollectNet: 0 }, 'una completada antes de tiempo no suma en Por cobrar');
+eq(earningsLabel(completada('2026-11-19', '2026-11-19'), noon), 'Ganarás $80', 'completada antes de tiempo no dice «Ganaste»');
 assert.ok(!JSON.stringify(rows).includes('9699'), 'el total del Rider nunca llega a las filas del Partner');
 checks += 1;
 

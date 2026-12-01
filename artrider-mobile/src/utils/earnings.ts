@@ -2,6 +2,7 @@ import type { ProviderBooking } from '@/services/providerService';
 import { MONTHS_ES_LONG } from './calendar.ts';
 import { formatPrice } from './format.ts';
 import { resolvePartnerAmount } from './pricing.ts';
+import { ecuadorTodayKey } from './providerBookings.ts';
 
 /**
  * Solo lectura: lo que ve el Partner de sus reservas, SIEMPRE en lo que él gana (partner_amount). Nunca el total del
@@ -24,18 +25,28 @@ export type EarningRow = {
   status: EarningStatus;
 };
 
+type EarningInput = Pick<ProviderBooking, 'status' | 'end_date'>;
+
 /**
- * Flujo del dinero del Partner según el estado de la reserva (todo en partner_amount):
+ * Dinero ya ganado: COMPLETED y desde el día de su end_date (hoy en Ecuador). Es la misma regla con la que el servidor
+ * deja finalizar; una COMPLETED con fin futuro solo puede venir de datos anteriores a esa validación.
+ */
+export function isEarned(booking: EarningInput, now: Date = new Date()): boolean {
+  return booking.status === 'COMPLETED' && booking.end_date.slice(0, 10) <= ecuadorTodayKey(now);
+}
+
+/**
+ * Flujo del dinero del Partner según la reserva (todo en partner_amount):
  * - awaiting («Pendiente de tu respuesta»): AWAITING_SIGNATURES, aún no la aceptas ni rechazas.
- * - upcoming («Próximos ingresos»): aceptada (ACTIVE/PAID) y todavía no completada.
- * - toCollect («Por cobrar»): COMPLETED. ArtRider retiene el dinero hasta pagarle al Partner.
+ * - upcoming («Próximos ingresos»): aceptada (ACTIVE/PAID) y todavía no completada, o completada antes de su fin.
+ * - toCollect («Por cobrar»): ganada (ver isEarned). ArtRider retiene el dinero hasta pagarle al Partner.
  * «Cobrado» NO existe aún: no hay registro de pagos al Partner (etapa 2), así que no se calcula ni se muestra.
  * CANCELLED, DISPUTE y ARCHIVED no suman.
  */
-export function earningStatusOf(bookingStatus: ProviderBooking['status']): EarningStatus | null {
-  switch (bookingStatus) {
+export function earningStatusOf(booking: EarningInput, now: Date = new Date()): EarningStatus | null {
+  switch (booking.status) {
     case 'COMPLETED':
-      return 'toCollect';
+      return isEarned(booking, now) ? 'toCollect' : 'upcoming';
     case 'ACTIVE':
     case 'PAID':
       return 'upcoming';
@@ -46,10 +57,10 @@ export function earningStatusOf(bookingStatus: ProviderBooking['status']): Earni
   }
 }
 
-export function toEarningRows(bookings: ProviderBooking[]): EarningRow[] {
+export function toEarningRows(bookings: ProviderBooking[], now: Date = new Date()): EarningRow[] {
   const rows: EarningRow[] = [];
   for (const b of bookings) {
-    const status = earningStatusOf(b.status);
+    const status = earningStatusOf(b, now);
     if (!status) continue;
     // Monto exacto guardado en la reserva; si es NULL (reservas del modelo anterior) se estima total ÷ 1.05 y se marca «aprox.».
     const { amount, estimated } = resolvePartnerAmount(b.partner_amount, b.total_price);
@@ -93,9 +104,9 @@ export function monthKeyLabel(key: string): string {
 export type EarningsSummary = {
   /** Pendiente de tu respuesta (AWAITING_SIGNATURES). */
   awaitingNet: number;
-  /** Próximos ingresos: aceptadas (ACTIVE/PAID) aún no completadas. */
+  /** Próximos ingresos: aceptadas (ACTIVE/PAID) o completadas que aún no llegan a su fin. */
   upcomingNet: number;
-  /** Por cobrar: completadas (COMPLETED); ArtRider las retiene hasta pagar al Partner. Sin importar el mes. */
+  /** Por cobrar: ganadas (isEarned); ArtRider las retiene hasta pagar al Partner. Sin importar el mes. */
   toCollectNet: number;
 };
 
@@ -122,9 +133,8 @@ export function rowsOfMonth(rows: EarningRow[], monthKey: string, filter: Earnin
  * Lo que gana el Partner en una reserva, para tarjetas y detalle: «Ganarás $X», «Ganaste $X» (completada) o null si la
  * reserva ya no cuenta (cancelada/disputa). Con monto estimado (reserva anterior al nuevo modelo) añade «(aprox.)».
  */
-export function earningsLabel(booking: ProviderBooking): string | null {
-  const status = earningStatusOf(booking.status);
-  if (!status) return null;
+export function earningsLabel(booking: ProviderBooking, now: Date = new Date()): string | null {
+  if (!earningStatusOf(booking, now)) return null;
   const { amount, estimated } = resolvePartnerAmount(booking.partner_amount, booking.total_price);
-  return `${booking.status === 'COMPLETED' ? 'Ganaste' : 'Ganarás'} ${formatPrice(amount)}${estimated ? ' (aprox.)' : ''}`;
+  return `${isEarned(booking, now) ? 'Ganaste' : 'Ganarás'} ${formatPrice(amount)}${estimated ? ' (aprox.)' : ''}`;
 }

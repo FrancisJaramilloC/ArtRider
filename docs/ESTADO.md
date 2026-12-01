@@ -2,51 +2,56 @@
 
 Actualizado: 2026-12-01. Repositorio público: sin secretos ni datos de usuarios.
 
-- **Rama:** `chore/flujo-automatico` (encima de `chore/agentes-claude`, PR #21; incluye `docs/reglas-agentes`, PR #20).
-- **Bloques hechos:** ninguno unido. 0.1 revisado (ronda 2 de Opus: LIMPIO; sus cuatro menores, corregidos después), PR abierto. 0.2 parcial: pruebas de lógica pura hechas; faltan las de RLS (dependen de A4).
-- **Configuración:** segunda versión aplicada por Emilio (A1 hecho): 165 pruebas de candados pasan y `ecc` figura desactivado.
+- **Hecho y unido:** 0.1 flujo automático (PR #22, incluye el contenido de los PR #20 y #21). Configuración final aplicada (165 pruebas de candados) y tareas diarias creadas y probadas.
+- **0.2 parcial:** pruebas de lógica pura hechas; faltan las de RLS (A4).
+- **1.0:** el respaldo antes de cada cambio ya está en `aplicar-sql.ps1` (esquemas `public` y `auth`) y `desplegar-funcion.ps1`. Sin probar contra el servidor real (A3). No cubre Storage ni hace volcados periódicos. Proyecto de desarrollo aparte: sin decidir (A6).
+- **1.1:** `client-cancel-booking` figura en producción como v2 (actualizada el 2026-11-25) y su código coincide con `develop`. `provider-respond-booking` v3, misma fecha (código no comparado). La rama `fix/pagos-reembolsos` ya no existe. Diferidos registrados en `docs/PLAN_pagos-reembolsos.md` §9. Falta: pruebas en iPhone (A9).
+- **1.2:** SQL y botón «Finalizar» ya estaban en el repo; Ganancias usa la misma regla de fecha en `fix/ganancias-fecha-fin`. Falta confirmar que el SQL está aplicado (A8).
+- **1.3 (sin empezar):** `kushki-charge` figura como v7 (2026-11-25); comprobar qué pasos de la rotación ya están hechos antes de repetirlos.
 - **Plan de trabajo:** `docs/PLAN_DE_TRABAJO.md` queda local e ignorado por git (decisión de Emilio).
-- **Siguiente paso:** unir el PR #22 → tareas A7 → bloques 1.0, 1.1 y 1.2.
 - **Regla:** antes de unir un PR con archivos en `supabase/migrations`, comprobar A5 y avisar a Emilio.
 
 ## Pendientes de Emilio
 
-### A1. Aplicar la segunda versión de la configuración (bloquea la unión del montaje)
-Dónde: PowerShell en `C:\dev\ArtRider`, rama `chore/flujo-automatico`.
+### A2. Discord (opcional)
+Los mensajes directos funcionan. Para dar órdenes en `#artrider-avisos` falta añadir el canal a la lista permitida.
+
+### A3. Supabase real (para poder aplicar SQL y desplegar)
+Faltan en este equipo `psql`, `pg_dump`, `pg_restore`.
+1. Instalar el cliente de PostgreSQL, versión igual o mayor que la del proyecto: `winget search PostgreSQL`.
+2. Crear la variable de usuario `SUPABASE_DB_URL_ARTRIDER` (Dashboard → Connect → Session pooler). No pegarla en chats.
+3. `pnpm dlx supabase@latest login`.
+
+Comprobar (terminal nueva): `psql --version`. Revertir: borrar la variable de usuario.
+
+### A4. Volcado de solo esquema (para las pruebas de RLS; requiere A3)
+PowerShell, terminal nueva:
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\aplicar-config-claude.ps1
-powershell -ExecutionPolicy Bypass -File scripts\iniciar-claude.ps1
+New-Item -ItemType Directory -Force C:\dev\ArtRider-respaldos
+pg_dump --schema-only --no-owner --schema=public --file=C:\dev\ArtRider-respaldos\esquema_public.sql --dbname=$env:SUPABASE_DB_URL_ARTRIDER
+(Select-String -Path C:\dev\ArtRider-respaldos\esquema_public.sql -Pattern 'CREATE POLICY').Count
 ```
-Comprobar: «fail 0» y «Aplicado». Pegar: las últimas 15 líneas del primero.
-Revertir: `git restore .claude; Remove-Item -Recurse .claude\agents`
-Efecto: desactiva el plugin `ecc` (estaba activo, v2.2.3, alcance usuario) solo en este proyecto. Verificar luego con `claude plugin list` dentro del repo.
+Pegar: el número final. Después abrir Docker Desktop. Revertir: borrar el archivo.
 
-### A2. Discord
-Comprobar el bot: `iniciar-claude.ps1 -Comprobar` (debe decir «ArtRider Bot» y 1 cuenta; confirmar que es la tuya), luego mensaje directo «ping». Para dar órdenes en `#artrider-avisos` falta añadir el canal a la lista; hoy solo mensajes directos.
-
-### A3. Supabase real (para que el agente pueda aplicar y desplegar)
-1. Instalar el cliente de PostgreSQL (`psql`, `pg_dump`, `pg_restore`), de versión igual o mayor que la del proyecto: `winget search PostgreSQL`.
-2. Crear la variable de usuario `SUPABASE_DB_URL_ARTRIDER` con la cadena de conexión (Dashboard → Connect → Session pooler). No pegarla en chats.
-3. `pnpm dlx supabase@latest login` en PowerShell.
-Revertir: borrar la variable de usuario.
-
-### A4. Pruebas de RLS (bloque 0.2)
-Abrir Docker Desktop. El repo no tiene el esquema de la base: hace falta el volcado de solo esquema del bloque 1.0.
-
-### A5. Comprobar la integración GitHub ↔ Supabase
-Los PR muestran el check «Supabase Preview». Dashboard → Project Settings → Integrations → GitHub: pegar cuál es la rama de producción y si el despliegue automático está activo. Si lo está, unir a esa rama despliega solo.
+### A5. Integración GitHub ↔ Supabase (antes de cualquier PR con migraciones)
+Dashboard → Project Settings → Integrations → GitHub: pegar cuál es la rama de producción y si el despliegue automático está activo.
 
 ### A6. Decidir
-- `docs/PLAN_DE_TRABAJO.md` no está versionado: el repo es público y describe fallos abiertos. ¿Se versiona, se recorta o el repo pasa a privado (lo hace Francisco)?
-- Tarea diaria de consumo y corrida periódica (A7): responder «sí».
+- ¿Quieres un proyecto Supabase de desarrollo aparte (bloque 1.0)?
 - `ARTRIDER_CONTEXTO.md` no existe en el repo.
 
-### A7. Tareas programadas (esperan «sí»; desde `develop`, tras unir el montaje)
-```powershell
-schtasks /Create /TN "ArtRider uso" /SC DAILY /ST 21:00 /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\dev\ArtRider\scripts\uso.ps1"
-schtasks /Create /TN "ArtRider verificar" /SC DAILY /ST 13:00 /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\dev\ArtRider\scripts\verificar-periodico.ps1"
-```
-Comprobar: `schtasks /Run /TN "ArtRider uso"` y ver el mensaje en Discord. Revertir: `schtasks /Delete /TN "<nombre>" /F`.
+### A8. Confirmar el SQL de pagos y reembolsos (bloque 1.2)
+Dónde: Supabase → SQL Editor. Ejecutar **solo** el `SELECT` de verificación (sección «4) Verificación») de `docs/sql/2026-11-24_pagos_reembolsos.sql`, desde `SELECT 'funcion_tiene_validacion'` hasta antes de `COMMIT`. Es de solo lectura. **No ejecutar el archivo completo.**
+Esperado: lo indicado al final del archivo (`filas_payment_refunds` puede ser mayor que 1). Si falla porque no existe `payment_refunds`, no está aplicado. Pegar: la tabla de resultados.
+
+### A9. Pruebas en el iPhone (1.1 y 1.2)
+1. Partner con reserva activa de fecha futura: «Finalizar» aparece deshabilitado con «Podrás finalizarla desde el…».
+2. El día de fin: se puede finalizar y el monto pasa a «Por cobrar».
+3. Ganancias: las reservas activas figuran en «Próximos ingresos».
+4. Con Kushki en pruebas, los pasos 3 a 6 de `docs/PLAN_pagos-reembolsos.md` §8.
+
+### A10. Cerrar los PR #20 y #21
+Su contenido ya está en `develop`. `gh pr close 20` y `gh pr close 21`. Revertir: `gh pr reopen <n>`.
 
 ## Deuda anotada
 - 99 errores de lint suprimidos en `artrider-mobile/eslint-suppressions.json` (86 `react-hooks/refs`).
