@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { NativeTabs } from 'expo-router/native-tabs';
 
-const { Label, Icon } = NativeTabs.Trigger;
 import { Redirect } from 'expo-router';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { getMyProviderProfile, type ProviderProfile } from '@/services/providerService';
+
+const { Label, Icon } = NativeTabs.Trigger;
 export default function ProviderTabs() {
   const scheme = useColorScheme();
   const colors = Colors[scheme ?? 'light'];

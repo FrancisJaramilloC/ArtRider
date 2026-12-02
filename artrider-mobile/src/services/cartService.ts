@@ -1,4 +1,4 @@
-import { supabase, SUPABASE_URL } from './supabase';
+import { supabase } from './supabase';
 import { serviceError } from '@/utils/errors';
 import { chargeWithKushki, type ChargeQuote } from './chargeService';
 
