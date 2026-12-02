@@ -1,4 +1,5 @@
 import "server-only";
+import { stockByDate } from "./stockByDate";
 
 import { createSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import type { CartItem, CartQuote, CartQuoteItem, CartSource } from "@/types/cart";
@@ -123,40 +124,7 @@ export async function buildCartQuote(
     throw new Error("Uno o más equipos ya no existen.");
   }
 
-  const { data: units, error: unitsError } = await admin
-    .from("equipment_units")
-    .select("id, listing_id")
-    .in("listing_id", listingIds)
-    .eq("internal_status", "AVAILABLE");
-  if (unitsError) throw new Error("No se pudo validar el inventario.");
-
-  const unitIds = (units ?? []).map((unit) => unit.id);
-  const [bookingUnitsResult, calendarResult] = unitIds.length
-    ? await Promise.all([
-        admin
-          .from("booking_units")
-          .select("equipment_unit_id, booking:bookings(start_date, end_date, status)")
-          .in("equipment_unit_id", unitIds),
-        admin
-          .from("availability_calendar")
-          .select("equipment_unit_id, start_date, end_date")
-          .in("equipment_unit_id", unitIds)
-          .lte("start_date", endDate)
-          .gte("end_date", startDate),
-      ])
-    : [{ data: [] }, { data: [] }];
-
-  const blockedUnitIds = new Set<string>();
-  for (const row of bookingUnitsResult.data ?? []) {
-    const booking = relationOne(row.booking as { start_date: string; end_date: string; status: string } | { start_date: string; end_date: string; status: string }[]);
-    if (
-      booking &&
-      !["CANCELLED", "ARCHIVED"].includes(booking.status) &&
-      booking.start_date <= endDate &&
-      booking.end_date >= startDate
-    ) blockedUnitIds.add(row.equipment_unit_id);
-  }
-  for (const row of calendarResult.data ?? []) blockedUnitIds.add(row.equipment_unit_id);
+  const stock = await stockByDate(listingIds,startDate,endDate);
 
   const quoteItems: CartQuoteItem[] = listings.map((listing) => {
     if (!listing.is_published || listing.deleted_at) throw new Error(`${listing.title ?? "Un equipo"} ya no está publicado.`);
@@ -165,9 +133,7 @@ export async function buildCartQuote(
     if (userId && provider.user_id === userId) throw new Error("No puedes reservar tus propios equipos.");
 
     const quantity = requested.get(listing.id) ?? 0;
-    const available = (units ?? []).filter(
-      (unit) => unit.listing_id === listing.id && !blockedUnitIds.has(unit.id),
-    ).length;
+    const available = stock.get(listing.id) ?? 0;
     if (available < quantity) {
       throw new Error(`${listing.title ?? "Un equipo"} solo tiene ${available} unidad(es) disponible(s).`);
     }

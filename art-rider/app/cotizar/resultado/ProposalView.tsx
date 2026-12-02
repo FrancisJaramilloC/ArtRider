@@ -12,6 +12,7 @@ type ProposalItem = {
   title: string;
   quantity: number;
   unit_price: number;
+  provider_id?: string;
   note?: string;
   metrics?: string[];
 };
@@ -114,6 +115,12 @@ export default function ProposalView({
       return;
     }
 
+    if (!cart.hydrated) return;
+    if (cart.items.length && !window.confirm(
+      "¿Reemplazar tu carrito?\n\nActual: "+cart.items.map(i=>i.quantity+" × "+i.title).join(", ")+
+      "\n\nNuevo plan: "+proposal.items.map(i=>i.quantity+" × "+i.title).join(", ")+
+      "\nFecha: "+request.event_date.slice(0,10)+" · Total: "+formatMoney(proposal.total)
+    )) return;
     setSelectedTier(proposal.id);
     setIsProcessing(true);
 
@@ -227,6 +234,7 @@ export default function ProposalView({
                       <CheckCircle2 className="w-4 h-4 mt-0.5 flex-shrink-0 text-green-500" />
                       <span>
                         <strong>{item.quantity}x</strong> {item.title}
+                        {item.provider_id && <small className="block text-gray-600">Proveedor {Array.from(new Set(items.map(i=>i.provider_id))).indexOf(item.provider_id)+1}</small>}
                       </span>
                     </div>
                   ))}
@@ -235,7 +243,7 @@ export default function ProposalView({
                 {/* Metrics Pills */}
                 <div className="flex flex-wrap gap-1.5 mb-5">
                   {items.flatMap(item => 
-                    (item.metrics || []).slice(0, 2).map((metric, i) => (
+                    (item.metrics || []).filter(Boolean).map((metric, i) => (
                       <span
                         key={`${item.listing_id}-${i}`}
                         className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${config.accentBg} ${config.accentText} border ${config.accentBorder}`}
@@ -261,7 +269,7 @@ export default function ProposalView({
                 {/* CTA Button */}
                 <button
                   onClick={() => handleSelectPlan(proposal)}
-                  disabled={isProcessing}
+                  disabled={isProcessing || !cart.hydrated}
                   className={`w-full font-semibold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed ${config.buttonBg} text-white`}
                 >
                   {isProcessing && isSelected ? (
@@ -287,7 +295,7 @@ export default function ProposalView({
             <p className="text-sm text-gray-700 font-medium">Equipos verificados y garantizados</p>
             <p className="text-xs text-gray-500 mt-1">
               Todos los equipos son provistos por proveedores verificados de ArtRider. 
-              Garantizamos disponibilidad, funcionamiento y soporte técnico.
+              El carrito vuelve a comprobar la disponibilidad antes del pago.
             </p>
           </div>
         </div>

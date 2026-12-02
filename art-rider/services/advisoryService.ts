@@ -2,6 +2,8 @@
 
 import { createSupabaseServerClient } from "@/lib/supabaseServer";
 import { createClient } from "@supabase/supabase-js";
+import { stockByDate } from "./stockByDate";
+import { validBrief } from "@/lib/advisoryConversation";
 import { revalidatePath } from "next/cache";
 
 // Cliente Admin para saltar políticas RLS (solo usar en funciones del servidor seguras)
@@ -221,6 +223,7 @@ export async function submitAdvisoryRequest(input: WizardInput) {
     return { success: false, error: "Usuario no autenticado" };
   }
 
+  if (!validBrief(input)) return { success:false, error:"Revisa la fecha, ciudad, asistentes y presupuesto del evento." };
   // 1. Calcular el contexto basado en el input
   const context = await calculateEventContext(input);
   if (!context) {
@@ -279,7 +282,7 @@ export async function submitAdvisoryRequest(input: WizardInput) {
   }
 
   // 5. AUTO-GENERAR PROPUESTA (Fase 1 - Instant Matcher)
-  await autoGenerateProposal(request.id, context, input.event_city || "", user.id, input.guest_count, input.venue_type_slug);
+  await autoGenerateProposal(request.id, context, input.event_city || "", user.id, input.guest_count, input.event_date!, input.budget_max!);
 
   revalidatePath("/dashboard"); 
 
@@ -362,7 +365,7 @@ export async function signProposalRider(formData: FormData) {
 // Auto-Generador de Propuestas (Motor de Recomendación)
 // ============================================================================
 
-async function autoGenerateProposal(requestId: string, context: AdvisoryContext, city: string, clientId: string, guestCount: number, venueSlug: string) {
+async function autoGenerateProposal(requestId: string, context: AdvisoryContext, city: string, clientId: string, guestCount: number, date: string, budgetUSD: number) {
   if (!city) return;
 
   const normalizedCity = city.split(',')[0].trim();
@@ -373,27 +376,31 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
   // ── 1. Buscar equipos individuales en la ciudad solicitada ──
   const { data: listings, error } = await supabase
     .from("listings")
-    .select("id, title, category, daily_price, provider_id, specs, address:addresses!inner(city), equipment_units(id, internal_status)")
+    .select("id, title, category, daily_price, provider_id, specs, address:addresses!inner(city), provider:providers(user_id)")
     .eq("is_published", true)
     .is("deleted_at", null)
-    .ilike("addresses.city", `%${normalizedCity}%`);
+    .ilike("address.city", normalizedCity);
 
   // ── 2. Buscar paquetes publicados cuyos listings estén en la ciudad ──
-  const { data: packages } = await supabase
+  const { data: packages, error: packageError } = await supabase
     .from("packages")
     .select(`
-      id, title, daily_price, provider_id, capacity_people, is_published,
+      id, title, daily_price, provider_id, capacity_people, specs, is_published,
       items:package_items(
         quantity,
         listing:listings(id, title, category, specs, daily_price, provider_id,
-          address:addresses!inner(city),
-          equipment_units(id, internal_status))
+          address:addresses!inner(city))
       ),
       provider:providers(brand_name)
     `)
     .eq("is_published", true)
     .is("deleted_at", null);
 
+  if (error || packageError) throw new Error("No se pudo consultar el catálogo.");
+  const local = (listings ?? []).filter(l => (Array.isArray(l.provider) ? l.provider[0] : l.provider)?.user_id !== clientId);
+  const ids = new Set(local.map(l=>l.id));
+  const stock = await stockByDate([...ids], date, date);
+  const withinBudget = (cents:number) => cents + Math.round(cents * 0.10) <= Math.round(budgetUSD * 100);
   const hasListings = listings && listings.length > 0;
   const hasPackages = packages && packages.length > 0;
 
@@ -402,23 +409,25 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
     return;
   }
 
-  // ── Filtrar paquetes cuyo primer listing esté en la ciudad ──
+  // Todos los componentes deben estar publicados en la ciudad y ser reservables.
   const cityPackages = (packages || []).filter((pkg: any) => {
     const pkgItems = pkg.items || [];
-    return pkgItems.some((item: any) => {
+    const seen=new Set<string>();
+    return pkgItems.length<=25 && pkgItems.length > 0 && pkgItems.every((item: any) => {
       const listing = Array.isArray(item.listing) ? item.listing[0] : item.listing;
       if (!listing) return false;
-      const addr = Array.isArray(listing.address) ? listing.address[0] : listing.address;
-      return addr?.city?.toLowerCase().includes(normalizedCity.toLowerCase());
+      if (seen.has(listing.id) || !Number.isInteger(item.quantity) || item.quantity<1 || item.quantity>20) return false;
+      seen.add(listing.id);
+      return ids.has(listing.id);
     });
   });
 
   // ── Lógica de Reglas para equipos individuales ──
-  const audios = (listings || []).filter((l: any) => l.category === "sonido" || l.category === "audio");
-  const lightings = (listings || []).filter((l: any) => l.category === "iluminacion" || l.category === "lighting");
+  const audios = local.filter((l: any) => l.category === "sonido" || l.category === "audio");
+  const lightings = local.filter((l: any) => l.category === "iluminacion" || l.category === "lighting");
 
   const targetQuantity = (requirement: string) =>
-    requirement === "HIGH" ? 4 : requirement === "MEDIUM" ? 2 : 1;
+    (requirement === "HIGH" || requirement === "VERY_HIGH") ? 4 : requirement === "MEDIUM" ? 2 : 1;
 
   type AdvisoryListingCandidate = {
     id: string;
@@ -433,10 +442,9 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
       tipo_iluminacion?: string;
       incluye_dmx?: boolean;
     } | null;
-    equipment_units?: { internal_status: string }[];
   };
   const availableUnits = (listing: AdvisoryListingCandidate) =>
-    (listing.equipment_units ?? []).filter((unit) => unit.internal_status === "AVAILABLE").length;
+    stock.get(listing.id) ?? 0;
 
   // ── Configuración de tiers ──
   const tierConfigs = [
@@ -464,8 +472,8 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
       quantityScaling: (baseQuantity: number) => baseQuantity,
       packageSort: (a: any, b: any) => {
         // Priorizar paquetes que cubran la capacidad de personas
-        const coversA = (a.capacity_people ?? 0) >= guestCount ? 1 : 0;
-        const coversB = (b.capacity_people ?? 0) >= guestCount ? 1 : 0;
+        const coversA = (a.specs?.cobertura_personas ?? a.capacity_people ?? 0) >= guestCount ? 1 : 0;
+        const coversB = (b.specs?.cobertura_personas ?? b.capacity_people ?? 0) >= guestCount ? 1 : 0;
         return coversB - coversA || b.daily_price - a.daily_price;
       },
     },
@@ -529,9 +537,9 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
         return {
           note: `Sistema de audio calibrado para nivel ${context.audio_requirement}.`,
           metrics: [
-            specs.cobertura_personas ? `Cobertura óptima: ${specs.cobertura_personas} pax` : `Cobertura estimada: hasta ${guestCount + 20} pax`,
+            specs.cobertura_personas ? `Cobertura declarada: ${specs.cobertura_personas} pax` : "Cobertura no registrada",
             specs.potencia_watts_rms ? `Potencia RMS: ${specs.potencia_watts_rms}W` : `Nivel: ${context.audio_requirement}`,
-            specs.tipo_sistema ? `Tipo: ${specs.tipo_sistema}` : (venueSlug === "abierto" || venueSlug === "outdoor" ? "Apto para exteriores" : "Optimizado para interiores"),
+            specs.tipo_sistema ? `Tipo: ${specs.tipo_sistema}` : "Uso interior/exterior no registrado",
           ],
         };
       });
@@ -547,8 +555,8 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
           note: `Set de iluminación ambiental profesional (${context.lighting_requirement}).`,
           metrics: [
             specs.cantidad_luminarias ? `Equipos: ${specs.cantidad_luminarias} luminarias` : `Ambiente: nivel ${context.lighting_requirement}`,
-            specs.tipo_iluminacion ? `Tipo: ${specs.tipo_iluminacion}` : `Alcance: espacio de hasta ${Math.max(50, guestCount)} pax`,
-            specs.incluye_dmx ? "Control inteligente DMX" : "Control automático/rítmico",
+            specs.tipo_iluminacion ? `Tipo: ${specs.tipo_iluminacion}` : "Alcance no registrado",
+            specs.incluye_dmx ? "Control inteligente DMX" : "DMX no confirmado",
           ],
         };
       });
@@ -572,8 +580,8 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
           const listing = Array.isArray(pkgItem.listing) ? pkgItem.listing[0] : pkgItem.listing;
           if (!listing) { allAvailable = false; break; }
           
-          const units = (listing.equipment_units || []).filter((u: any) => u.internal_status === "AVAILABLE");
-          if (units.length < pkgItem.quantity) { allAvailable = false; break; }
+          const units = stock.get(listing.id) ?? 0;
+          if (units < pkgItem.quantity) { allAvailable = false; break; }
 
           const specs = listing.specs || {};
           proposalItems.push({
@@ -585,8 +593,8 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
             note: `Parte del paquete "${(pkg as any).title}".`,
             metrics: [
               specs.potencia_watts_rms ? `Potencia: ${specs.potencia_watts_rms}W` : "",
-              specs.cobertura_personas ? `Cobertura: ${specs.cobertura_personas} pax` : "",
-              (pkg as any).capacity_people ? `Paquete para ${(pkg as any).capacity_people} personas` : "",
+              specs.cobertura_personas ? `Cobertura: ${specs.cobertura_personas} pax` : "Cobertura individual no registrada",
+              pkg.specs?.cobertura_personas || pkg.capacity_people ? `Cobertura del paquete: ${pkg.specs?.cobertura_personas || pkg.capacity_people} personas` : "",
             ].filter(Boolean),
           });
           pkgSubtotal += listing.daily_price * pkgItem.quantity;
@@ -597,6 +605,7 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
           const packagePrice = (pkg as any).daily_price;
           const effectiveSubtotal = packagePrice > 0 ? packagePrice : pkgSubtotal;
           
+          if (!withinBudget(effectiveSubtotal) || pkgSubtotal <= 0) continue;
           if (effectiveSubtotal < bestPackageSubtotal) {
             bestPackageSubtotal = effectiveSubtotal;
             bestPackageItems = proposalItems.map(item => ({
@@ -606,6 +615,10 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
                 ? Math.round((item.unit_price * item.quantity / pkgSubtotal) * packagePrice / item.quantity)
                 : item.unit_price,
             }));
+          }
+          // El carrito utiliza centavos enteros por unidad; omitir un descuento no representable.
+          if (bestPackageItems?.reduce((n,i)=>n+i.unit_price*i.quantity,0) !== bestPackageSubtotal) {
+            bestPackageItems=null; bestPackageSubtotal=Infinity; continue;
           }
           break; // Tomar el mejor paquete según el sort del tier
         }
@@ -617,7 +630,7 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
     let finalSubtotal: number;
 
     const usePackage = bestPackageItems && bestPackageItems.length > 0;
-    const useIndividual = individualItems.length > 0;
+    const useIndividual = individualItems.length > 0 && withinBudget(individualSubtotal);
 
     if (usePackage && useIndividual) {
       // Comparar: elegir según el tier
@@ -673,7 +686,7 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
     const commission = Math.round(finalSubtotal * 0.10); // 10% ArtRider fee
     const total = finalSubtotal + commission;
 
-    await supabase.from("advisory_proposals").insert({
+    const {error: insertError} = await supabase.from("advisory_proposals").insert({
       request_id: requestId,
       provider_id: finalItems[0].provider_id,
       created_by: clientId,
@@ -684,6 +697,7 @@ async function autoGenerateProposal(requestId: string, context: AdvisoryContext,
       status: 'sent',
       tier: config.tier
     });
+    if (insertError) throw new Error("No se pudo guardar la propuesta.");
   }
 }
 
@@ -707,6 +721,7 @@ export async function getAdvisoryRequest(requestId: string) {
       advisory_proposals (*)
     `)
     .eq("id", requestId)
+    .eq("client_id", user.id)
     .single();
 
   if (error) {
