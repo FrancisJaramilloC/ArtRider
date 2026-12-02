@@ -20,7 +20,7 @@ Carpetas del repo:
 Estas acciones están prohibidas aunque la tarea parezca pedirlas. Si crees que hacen falta, detente y pregunta.
 
 Producción y datos:
-- La base de Supabase es **producción**, plan Free, sin backups y sin proyecto de desarrollo. No ejecutes SQL contra ella. No corras migraciones, no cambies esquemas, no borres ni modifiques filas.
+- La base de Supabase es **producción**, sin proyecto de desarrollo. Los cambios de base los aplica solo `scripts/aplicar-sql.ps1`, que hace un respaldo antes de cada uno. No ejecutes SQL contra ella. No corras migraciones, no cambies esquemas, no borres ni modifiques filas.
 - No despliegues Edge Functions por ninguna vía. El despliegue sigue `CLAUDE.md` (solo con `scripts/desplegar-funcion.ps1`) y no lo hace Codex.
 - No uses ni muestres llaves de Supabase, Kushki ni ningún secreto. No leas ni edites archivos `.env`. No imprimas variables de entorno.
 - No hagas cobros ni reembolsos de prueba. Kushki está en UAT y la cuenta puede estar inactiva.
@@ -48,7 +48,7 @@ Alcance:
 
 - Leer archivos del repo y buscar con grep.
 - `git status`, `git log`, `git diff`, `git branch`, `git fetch`.
-- `pnpm tsc`, `pnpm lint`, `pnpm test`, `pnpm exec playwright test`.
+- `scripts/verificar.ps1` (tipos, lint y pruebas juntos; es la comprobacion final), y `pnpm test` o `pnpm exec playwright test` si la tarea lo pide. `pnpm tsc` y `pnpm lint` sueltos solo para revisiones intermedias.
 - Crear y editar archivos dentro del alcance de la tarea, en la rama de trabajo.
 
 ## 4. Cuándo debes detenerte y preguntar
@@ -64,7 +64,7 @@ Detente y pregunta cuando ocurra cualquiera de estas cosas:
 
 1. Antes de editar, di en 3 o 4 líneas qué vas a hacer y qué archivos vas a tocar.
 2. Haz cambios pequeños y completos. Cuando entregues un archivo, entrégalo entero, no un diff parcial.
-3. Corre `pnpm tsc` (y lint si aplica) antes de dar la tarea por terminada.
+3. Corre `scripts/verificar.ps1` antes de dar la tarea por terminada (no `pnpm tsc` ni `pnpm lint` sueltos).
 4. No tomes decisiones de diseño por tu cuenta. Si hay dos formas razonables, expón ambas y deja elegir.
 5. Si algo falla dos veces, para y reporta. No repitas el mismo intento.
 

@@ -18,6 +18,7 @@ Fecha base: 2026-12-01. Repositorio público: aquí no van secretos ni datos de 
 | 11 | Plugin `ecc` desactivado solo en este proyecto. | Las reglas globales de `~\.claude\rules\ecc` se siguen cargando; `CLAUDE.md` indica no usar sus agentes. |
 | 12 | **rtk y otros filtros de salida: evaluados y descartados por ahora.** | Solo comprimen la salida de Bash, su gancho reescribe comandos y puede chocar con los bloqueos, y para Claude Code solo documentan instalación global. |
 | 13 | graphify: no está instalado (solo existe `.graphifyignore` sin versionar). | No duplica trabajo con el explorador. Si se instala, comparar antes de usar ambos. |
+| 15 | Codex implementa tareas chicas y acotadas, lanzado con `scripts/tarea-codex.ps1`. | Codex corre fuera de los hooks y de las reglas de `.claude/`: su sandbox limita lo que escribe, no lo que lee. Por eso solo recibe tareas que cumplan `docs/flujo-automatico/PLANTILLA_TAREA.md`, en un worktree aparte (`C:\dev\ArtRider-worktrees\`, sin `.env`), con entorno limpio (sin llaves ni webhooks) y con alcance dentro de `artrider-mobile/src` o `tests`, sin las capas de servicios, contextos, pagos, precios ni checkout. Nunca bloques delicados (pagos, reembolsos, RLS, SQL, Edge Functions, llaves, auth). Sin commit ni push de Codex: el commit por rutas, el revisor, el PR y `unir-pr.ps1` siguen igual. El filtro de palabras y rutas del script es por texto, no una frontera de seguridad. |
 
 ## Límites que no se pueden garantizar
 

@@ -46,6 +46,13 @@ Para esto: archivo, comando exacto, dónde correrlo, cómo comprobarlo, qué peg
 
 **Sesiones cortas:** actualizar `docs/ESTADO.md` al terminar cada bloque y antes de cada parada. Tras varios bloques, pedir por Discord reiniciar la sesión. Avisos: `scripts/avisar-discord.ps1 -Mensaje "…"`; respuestas por el canal, cortas.
 
+## Codex (tareas chicas)
+
+- Solo para tareas que cumplan `docs/flujo-automatico/PLANTILLA_TAREA.md` (archivo en `docs/tareas/`, con alcance acotado dentro de `artrider-mobile/`). Nunca para bloques delicados (pagos, reembolsos, RLS, SQL, Edge Functions, llaves, auth). Ver decisión 15 en `docs/DECISIONES.md`.
+- Se lanza solo con `scripts/tarea-codex.ps1 -Tarea docs/tareas/<id>.md -Rama <tipo>/<nombre>` (worktree aparte, sin commit ni push; `-Simular` solo valida).
+- Después siguen el commit por rutas explícitas, `revisor`, PR hacia `develop` y `scripts/unir-pr.ps1`, como en cualquier bloque.
+- Si el script dice FUERA DE ALCANCE, DIFF EXCEDIDO, RECHAZADA o FALLO: avisar por Discord y parar. No reintentar ni ampliar el alcance por cuenta propia.
+
 ## Diseño (web y móvil)
 
 - Skills de diseño (instaladas a nivel global): `ios-design-guidelines`, `android-design-guidelines` y `web-design-guidelines` de ehmo/platform-design-skills (Apple HIG, Material Design 3, WCAG 2.2). Usarlas al crear o revisar UI. No usar otras skills de diseño de Apple.
