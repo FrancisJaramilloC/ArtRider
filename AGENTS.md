@@ -86,3 +86,5 @@ Quien escribe el código no lo revisa. Todo lo que hagas lo revisa Claude sobre 
 ## 8. Tareas que sí le tocan a Codex
 
 Tareas aisladas y de bajo riesgo: escribir tests, corregir errores de lint, documentar, revisar accesibilidad o tamaños de botones, y cambios mecánicos y pequeños dentro de `artrider-mobile/`. Arquitectura, depuración difícil, seguridad, pagos y cambios grandes se quedan en Claude.
+
+Nota para Windows: en este equipo usa pnpm.cmd en vez de pnpm, porque el sandbox bloquea pnpm.ps1. Sigue valiendo la regla de pnpm siempre.
