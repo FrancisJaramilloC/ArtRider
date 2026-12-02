@@ -48,3 +48,9 @@ example
 
 # Capturas y mediciones de la auditoría de UI (desarrollo)
 .ui-audit/
+
+# Pruebas visuales de Playwright: sesiones (secretas), capturas y reportes
+tests/.auth/
+tests/screenshots/
+tests/test-results/
+tests/playwright-report/
