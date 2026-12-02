@@ -1,7 +1,10 @@
+/// <reference types="node" />
 // Recorrido común: abrir una pantalla (solo lectura), capturarla y revisar el layout.
+import path from 'node:path';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { installReadOnlyGuard } from './guard';
 import { measureLayout } from './measure';
+import { SCREENSHOTS_DIR } from './paths';
 
 export type Role = 'publico' | 'rider' | 'partner';
 
@@ -17,7 +20,7 @@ const SETTLE_MS = 2500;
 
 export function screenshotPath(role: Role, testInfo: TestInfo, name: string): string {
   const device = testInfo.project.name.replace(`${role}-`, '');
-  return `tests/screenshots/${role}/${device}/${name}.png`;
+  return path.join(SCREENSHOTS_DIR, role, device, `${name}.png`);
 }
 
 async function settle(page: Page): Promise<void> {

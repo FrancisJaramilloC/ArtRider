@@ -1,6 +1,9 @@
+/// <reference types="node" />
 // Pruebas visuales de la vista web (solo desarrollo). La base de Supabase es PRODUCCIÓN:
 // los tests solo navegan y leen; tests/visual/guard.ts aborta cualquier escritura.
+import path from 'node:path';
 import { defineConfig, type Project } from '@playwright/test';
+import { PARTNER_STATE, RIDER_STATE, SCREENSHOTS_DIR } from './tests/visual/paths';
 
 const PORT = 8082;
 const BASE_URL = `http://localhost:${PORT}`;
@@ -37,7 +40,7 @@ if (hasRider) {
       name: `rider-${vp.name}`,
       testMatch: /rider\.spec\.ts/,
       dependencies: ['setup-rider'],
-      use: { ...deviceUse(vp), storageState: 'tests/.auth/rider.json' },
+      use: { ...deviceUse(vp), storageState: RIDER_STATE },
     });
   }
 }
@@ -49,22 +52,22 @@ if (hasPartner) {
       name: `partner-${vp.name}`,
       testMatch: /partner\.spec\.ts/,
       dependencies: ['setup-partner'],
-      use: { ...deviceUse(vp), storageState: 'tests/.auth/partner.json' },
+      use: { ...deviceUse(vp), storageState: PARTNER_STATE },
     });
   }
 }
 
 export default defineConfig({
-  testDir: 'tests/visual',
-  outputDir: 'tests/test-results',
+  testDir: path.join(__dirname, 'tests', 'visual'),
+  outputDir: path.join(__dirname, 'tests', 'test-results'),
   fullyParallel: false,
   workers: 1,
   retries: 0,
   timeout: 120_000,
   reporter: [
     ['list'],
-    ['json', { outputFile: 'tests/screenshots/resultados.json' }],
-    ['html', { open: 'never', outputFolder: 'tests/playwright-report' }],
+    ['json', { outputFile: path.join(SCREENSHOTS_DIR, 'resultados.json') }],
+    ['html', { open: 'never', outputFolder: path.join(__dirname, 'tests', 'playwright-report') }],
   ],
   use: {
     baseURL: BASE_URL,
