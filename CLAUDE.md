@@ -48,10 +48,10 @@ Para esto: archivo, comando exacto, dónde correrlo, cómo comprobarlo, qué peg
 
 ## Codex (tareas chicas)
 
-- Solo para tareas que cumplan `docs/flujo-automatico/PLANTILLA_TAREA.md` (archivo en `docs/tareas/`, con alcance acotado dentro de `artrider-mobile/`). Nunca para bloques delicados (pagos, reembolsos, RLS, SQL, Edge Functions, llaves, auth). Ver decisión 15 en `docs/DECISIONES.md`.
+- Solo para tareas que cumplan `docs/flujo-automatico/PLANTILLA_TAREA.md` (archivo en `docs/tareas/`, con alcance acotado dentro de `artrider-mobile/src` o `tests`, sin servicios, contextos, pagos, precios ni checkout). Nunca para bloques delicados (pagos, reembolsos, RLS, SQL, Edge Functions, llaves, auth). Ver decisión 15 en `docs/DECISIONES.md`.
 - Se lanza solo con `scripts/tarea-codex.ps1 -Tarea docs/tareas/<id>.md -Rama <tipo>/<nombre>` (worktree aparte, sin commit ni push; `-Simular` solo valida).
 - Después siguen el commit por rutas explícitas, `revisor`, PR hacia `develop` y `scripts/unir-pr.ps1`, como en cualquier bloque.
-- Si el script dice FUERA DE ALCANCE, DIFF EXCEDIDO, RECHAZADA o FALLO: avisar por Discord y parar. No reintentar ni ampliar el alcance por cuenta propia.
+- Si el script dice FUERA DE ALCANCE, RECHAZADA o FALLO: avisar por Discord y parar. No reintentar ni ampliar el alcance por cuenta propia.
 
 ## Diseño (web y móvil)
 

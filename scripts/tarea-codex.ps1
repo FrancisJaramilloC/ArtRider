@@ -3,11 +3,15 @@
 #       scripts/tarea-codex.ps1 -Tarea docs\tareas\t01.md -Rama fix/areas-tactiles -Simular
 # Salida corta: una linea de estado y, si hay fallo, las ultimas lineas utiles.
 # Codex trabaja en C:\dev\ArtRider-worktrees\<rama>, que no contiene .env (no estan versionados).
+# Su registro queda en C:\dev\ArtRider-worktrees\<rama>.log (fuera del worktree).
+# Autenticacion: Codex debe tener la sesion guardada (codex login). Se quitan del entorno las
+# variables con KEY, SECRET, TOKEN, PASSWORD, WEBHOOK, SUPABASE, DISCORD, PW_ o DB_URL, asi que no
+# funciona una autenticacion por variable de entorno.
 # Nada de esto es una frontera de seguridad: el filtro de palabras y de rutas es por texto.
 param(
     [Parameter(Mandatory = $true)][string]$Tarea,
     [Parameter(Mandatory = $true)][string]$Rama,
-    [int]$TiempoMaxMin = 20,
+    [ValidateRange(1, 60)][int]$TiempoMaxMin = 20,
     [switch]$Simular
 )
 
@@ -19,6 +23,18 @@ $ErrorActionPreference = 'Continue'
 $DirectorioScript = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Raiz = Split-Path -Parent $DirectorioScript
 $Trabajos = 'C:\dev\ArtRider-worktrees'
+$PatronSensible = '(?i)KEY|SECRET|TOKEN|PASSWORD|WEBHOOK|SUPABASE|DISCORD|^PW_|DB_URL'
+
+# Capas con logica delicada (sesion, dinero, base): no se dan a Codex. Cuenta estar dentro de ellas,
+# ser una de ellas o ser una carpeta que las contiene (por ejemplo artrider-mobile/src).
+$CapasDelicadas = @(
+    'artrider-mobile/src/services',
+    'artrider-mobile/src/contexts',
+    'artrider-mobile/src/components/payment',
+    'artrider-mobile/src/utils/pricing.ts',
+    'artrider-mobile/src/utils/earnings.ts',
+    'artrider-mobile/src/app/checkout'
+)
 
 function Stop-Tarea([string]$Estado, [string[]]$Detalle) {
     Write-Output "TAREA: $Estado"
@@ -26,17 +42,30 @@ function Stop-Tarea([string]$Estado, [string[]]$Detalle) {
     exit 1
 }
 
+function Test-TocaCapaDelicada([string]$Ruta) {
+    $r = $Ruta.ToLowerInvariant().TrimEnd('/')
+    foreach ($capa in $CapasDelicadas) {
+        if ($r -eq $capa -or $r.StartsWith("$capa/") -or $capa.StartsWith("$r/")) { return $true }
+    }
+    return $false
+}
+
 # 1. Validaciones previas (sin gastar modelo)
 if ($Rama -notmatch '^(feat|fix|chore|docs|test)/[a-z0-9][a-z0-9._-]*$') {
     Stop-Tarea 'RECHAZADA' @("Rama invalida: usa feat|fix|chore|docs|test/nombre-en-minusculas.")
 }
-$rutaTarea = Join-Path $Raiz $Tarea
-if (-not (Test-Path $rutaTarea)) { Stop-Tarea 'RECHAZADA' @("No existe $Tarea.") }
+$rutaTarea = if ([IO.Path]::IsPathRooted($Tarea)) { $Tarea } else { Join-Path $Raiz $Tarea }
+$rutaTarea = [IO.Path]::GetFullPath($rutaTarea)
+$carpetaTareas = [IO.Path]::GetFullPath((Join-Path $Raiz 'docs\tareas')) + '\'
+if (-not $rutaTarea.StartsWith($carpetaTareas, [StringComparison]::OrdinalIgnoreCase) -or $rutaTarea -notmatch '\.md$') {
+    Stop-Tarea 'RECHAZADA' @('La tarea debe ser un archivo .md dentro de docs/tareas/.')
+}
+if (-not (Test-Path -LiteralPath $rutaTarea)) { Stop-Tarea 'RECHAZADA' @("No existe $Tarea.") }
 $lineas = @(Get-Content -LiteralPath $rutaTarea -Encoding UTF8)
 
-# El filtro mira lo que la tarea PIDE. Las lineas de rutas y de lo prohibido no cuentan como pedido
-# (por ejemplo "screens/auth" es una carpeta de pantallas, y Prohibido lista lo que no se toca).
-$lineasDeRutas = '^\s*(Prohibido|Alcance|Archivos nuevos permitidos|Solo lectura|Plan)\s*:'
+# El filtro mira lo que la tarea PIDE. Las lineas de rutas permitidas y de lo prohibido no cuentan
+# como pedido (por ejemplo "screens/auth" es una carpeta de pantallas, y Prohibido lista lo que no se toca).
+$lineasDeRutas = '^\s*(Prohibido|Alcance|Archivos nuevos permitidos)\s*:'
 $sinProhibido = ($lineas | Where-Object { $_ -notmatch $lineasDeRutas }) -join "`n"
 $delicado = 'pago|cobro|reembols|kushki|\bRLS\b|\bSQL\b|migraci|edge function|supabase|llave|secret|token|contrase|auth|\.env|produccion|producci.n'
 if ($sinProhibido -match "(?i)$delicado") {
@@ -50,15 +79,17 @@ $permitidos = @(($lineaAlcance -replace '^\s*Alcance\s*:\s*', '') -split ',' |
 if ($permitidos.Count -eq 0 -or ($permitidos | Where-Object { $_ -notmatch '^artrider-mobile/(src|tests)(/|$)' })) {
     Stop-Tarea 'RECHAZADA' @('El alcance debe estar dentro de artrider-mobile/src o artrider-mobile/tests.')
 }
-# Capas con logica delicada (dinero, sesion, base): no se dan a Codex ni como alcance.
-$capasDelicadas = '^artrider-mobile/src/(services|contexts|components/payment|dev)(/|$)|^artrider-mobile/src/utils/(pricing|earnings)\.ts$|^artrider-mobile/src/app/checkout(/|$)'
-$delicadas = @($permitidos | Where-Object { $_ -match $capasDelicadas })
+if ($permitidos | Where-Object { $_ -match '(^|/)\.\.?(/|$)' }) {
+    Stop-Tarea 'RECHAZADA' @('El alcance no puede llevar "." ni ".." como segmento.')
+}
+$delicadas = @($permitidos | Where-Object { Test-TocaCapaDelicada $_ })
 if ($delicadas.Count -gt 0) {
-    Stop-Tarea 'RECHAZADA' (@('El alcance incluye capas delicadas (servicios, contextos, pagos, precios o checkout):') + $delicadas)
+    Stop-Tarea 'RECHAZADA' (@('El alcance toca o contiene capas delicadas (servicios, contextos, pagos, precios o checkout):') + $delicadas)
 }
 
 $id = [IO.Path]::GetFileNameWithoutExtension($Tarea)
 $destino = Join-Path $Trabajos ($Rama -replace '/', '-')
+$registro = "$destino.log"
 
 if ($Simular) {
     Write-Output "SIMULACION OK: tarea $id, rama $Rama, worktree $destino"
@@ -67,21 +98,31 @@ if ($Simular) {
     exit 0
 }
 
-# 2. Worktree desde develop actualizado
+# 2. Entorno limpio: desde aqui todo lo que se lance (pnpm, Codex, verificar.ps1) hereda un entorno
+# sin llaves ni webhooks. Solo afecta a este proceso, no al de quien lo lanzo.
+Get-ChildItem Env: | Where-Object { $_.Name -match $PatronSensible } |
+    ForEach-Object { Remove-Item -LiteralPath ("Env:" + $_.Name) -ErrorAction SilentlyContinue }
+
+# 3. Worktree desde develop actualizado
 Push-Location $Raiz
 try {
     cmd /d /c "git fetch origin develop 2>&1" | Out-Null
     if ($LASTEXITCODE -ne 0) { Stop-Tarea 'FALLO' @('No se pudo hacer git fetch origin develop.') }
-    if (Test-Path $destino) { Stop-Tarea 'RECHAZADA' @("Ya existe $destino. Revisalo o borralo a mano.") }
+    if (Test-Path -LiteralPath $destino) { Stop-Tarea 'RECHAZADA' @("Ya existe $destino. Revisalo o borralo a mano.") }
     New-Item -ItemType Directory -Force $Trabajos | Out-Null
     cmd /d /c "git worktree add -b $Rama `"$destino`" origin/develop 2>&1" | Out-Null
     if ($LASTEXITCODE -ne 0) { Stop-Tarea 'FALLO' @('No se pudo crear el worktree (la rama ya existe?).') }
 } finally { Pop-Location }
+$baseSha = [string](cmd /d /c "git -C `"$destino`" rev-parse HEAD 2>&1" | Select-Object -First 1)
 
 Push-Location (Join-Path $destino 'artrider-mobile')
-try { cmd /d /c "pnpm.cmd install --frozen-lockfile 2>&1" | Out-Null } finally { Pop-Location }
+try {
+    cmd /d /c "pnpm.cmd install --frozen-lockfile 2>&1" | Out-Null
+    $codigoInstalacion = $LASTEXITCODE
+} finally { Pop-Location }
+if ($codigoInstalacion -ne 0) { Stop-Tarea 'FALLO' @("pnpm install fallo en el worktree $destino.") }
 
-# 3. Prompt para Codex: reglas + tarea
+# 4. Prompt para Codex: reglas + tarea (archivo temporal en UTF-8, fuera del worktree)
 $prompt = @"
 Lee AGENTS.md. Trabajas en la rama $Rama dentro de este worktree. Haz solo la tarea de abajo.
 No hagas commit ni push, usa pnpm.cmd, y al terminar corre scripts/verificar.ps1 y escribe resumen.md
@@ -90,45 +131,55 @@ Si necesitas salir del alcance, detente y dilo en resumen.md.
 
 $($lineas -join "`n")
 "@
+$archivoPrompt = Join-Path ([IO.Path]::GetTempPath()) ("tarea-codex-$id-" + [guid]::NewGuid().ToString('N') + '.txt')
+[IO.File]::WriteAllText($archivoPrompt, $prompt, (New-Object Text.UTF8Encoding $false))
 
-# 4. Codex con tiempo maximo y sin variables sensibles
-$job = Start-Job -ScriptBlock {
-    param($dir, $texto)
-    Get-ChildItem Env: | Where-Object { $_.Name -match '(?i)KEY|SECRET|TOKEN|PASSWORD|WEBHOOK|SUPABASE|DISCORD|^PW_|DB_URL' } |
-        ForEach-Object { Remove-Item -LiteralPath ("Env:" + $_.Name) -ErrorAction SilentlyContinue }
-    Set-Location $dir
-    $texto | & codex.cmd exec --sandbox workspace-write -c 'shell_environment_policy.inherit=core' -C $dir - 2>&1
-} -ArgumentList $destino, $prompt
-
-if (-not (Wait-Job $job -Timeout ($TiempoMaxMin * 60))) {
-    Stop-Job $job
-    Stop-Tarea 'FALLO' @("Codex supero $TiempoMaxMin minutos y se detuvo. Revisa $destino.")
+# 5. Codex con tiempo maximo. Si se agota, se termina el proceso y todos sus hijos.
+$comando = "codex.cmd exec --sandbox workspace-write -c shell_environment_policy.inherit=core -C `"$destino`" - < `"$archivoPrompt`" > `"$registro`" 2>&1"
+$proceso = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/d', '/c', $comando) -WorkingDirectory $destino -PassThru -WindowStyle Hidden
+$null = $proceso.Handle
+if (-not $proceso.WaitForExit($TiempoMaxMin * 60 * 1000)) {
+    cmd /d /c "taskkill /PID $($proceso.Id) /T /F 2>&1" | Out-Null
+    Remove-Item -LiteralPath $archivoPrompt -ErrorAction SilentlyContinue
+    Stop-Tarea 'FALLO' @("Codex supero $TiempoMaxMin minutos; se termino su proceso y sus hijos. Revisa $destino.")
 }
-$registro = Join-Path $destino 'codex-registro.txt'
-Receive-Job $job | Out-File -LiteralPath $registro -Encoding utf8
-Remove-Job $job -Force
+Remove-Item -LiteralPath $archivoPrompt -ErrorAction SilentlyContinue
+if ($proceso.ExitCode -ne 0) {
+    $ultimas = if (Test-Path -LiteralPath $registro) { @(Get-Content -LiteralPath $registro -Tail 15) } else { @() }
+    Stop-Tarea 'FALLO' (@("Codex termino con codigo $($proceso.ExitCode). Registro: $registro") + $ultimas)
+}
 
-# 5. Comprobar que no salio del alcance
+# 6. Comprobar que no hizo commit y que no salio del alcance (incluye archivos ignorados por git)
 Push-Location $destino
 try {
-    $cambiados = @(git status --porcelain --untracked-files=all | ForEach-Object { ($_ -replace '^\s*\S+\s+', '').Trim('"') -replace '\\', '/' } |
-        Where-Object { $_ -and $_ -notmatch '^(resumen\.md|codex-registro\.txt)$' })
+    $cabezaActual = [string](cmd /d /c "git rev-parse HEAD 2>&1" | Select-Object -First 1)
+    $estado = @(cmd /d /c "git status --porcelain --untracked-files=all --ignored 2>&1")
 } finally { Pop-Location }
-$fuera = @($cambiados | Where-Object {
-    $ruta = $_
-    -not ($permitidos | Where-Object { $ruta -eq $_ -or $ruta.StartsWith("$_/") })
-})
+if ($cabezaActual -ne $baseSha) {
+    Stop-Tarea 'FALLO' @('Codex cambio el HEAD (hizo commit o cambio de rama). No se acepta: revisa el worktree a mano.')
+}
+$cambiados = @($estado | ForEach-Object { ($_ -replace '^\s*\S+\s+', '').Trim('"') -replace '\\', '/' } |
+    Where-Object { $_ -and $_ -ne 'resumen.md' -and $_ -notmatch '(^|/)(node_modules|\.expo)(/|$)' })
+$fuera = @()
+foreach ($ruta in $cambiados) {
+    $dentro = $false
+    foreach ($permitido in $permitidos) {
+        if ($ruta -eq $permitido -or $ruta.StartsWith("$permitido/")) { $dentro = $true }
+    }
+    if (-not $dentro -or (Test-TocaCapaDelicada $ruta)) { $fuera += $ruta }
+}
 if ($fuera.Count -gt 0) {
     Stop-Tarea 'FUERA DE ALCANCE' (@('Codex toco archivos no permitidos (no se unio nada):') + $fuera)
 }
 
-# 6. Verificacion y resumen
+# 7. Verificacion (con el mismo entorno limpio) y resumen
 $verif = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Raiz 'scripts\verificar.ps1') -Raiz $destino 2>&1
 $verifOk = ($LASTEXITCODE -eq 0)
 $resumen = Join-Path $destino 'resumen.md'
 Write-Output "TAREA ${id}: LISTA PARA REVISION | rama $Rama | archivos $($cambiados.Count) | verificar $(if ($verifOk) { 'OK' } else { 'FALLO' })"
 Write-Output "Worktree: $destino"
+Write-Output "Registro de Codex: $registro"
 if (-not $verifOk) { $verif | Select-Object -First 25 | ForEach-Object { Write-Output $_ } }
-if (Test-Path $resumen) { Get-Content -LiteralPath $resumen -Encoding UTF8 | Select-Object -First 15 | ForEach-Object { Write-Output $_ } }
+if (Test-Path -LiteralPath $resumen) { Get-Content -LiteralPath $resumen -Encoding UTF8 | Select-Object -First 15 | ForEach-Object { Write-Output $_ } }
 else { Write-Output 'Codex no dejo resumen.md.' }
 exit $(if ($verifOk) { 0 } else { 1 })
