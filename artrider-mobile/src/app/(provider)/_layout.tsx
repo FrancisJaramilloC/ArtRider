@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import { View, ActivityIndicator, Platform } from 'react-native';
 import { NativeTabs } from 'expo-router/native-tabs';
 
 const { Label, Icon } = NativeTabs.Trigger;
@@ -35,27 +35,28 @@ export default function ProviderTabs() {
     <NativeTabs
       backgroundColor={colors.background}
       tintColor={colors.primary}
+      iconColor={Platform.OS === 'android' ? { default: colors.textSecondary, selected: colors.primary } : undefined}
       indicatorColor={colors.backgroundElement}
       labelStyle={{ selected: { color: colors.text } }}>
       <NativeTabs.Trigger name="today">
         <Label>Home</Label>
-        <Icon sf="house.fill" />
+        <Icon sf="house.fill" md="home" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="calendar">
         <Label>Calendario</Label>
-        <Icon sf="calendar" />
+        <Icon sf="calendar" md="calendar_today" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="listings">
         <Label>Anuncios</Label>
-        <Icon sf="cube.box.fill" />
+        <Icon sf="cube.box.fill" md="inventory_2" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="messages">
         <Label>Mensajes</Label>
-        <Icon sf="message.fill" />
+        <Icon sf="message.fill" md="chat_bubble" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="menu">
         <Label>Menú</Label>
-        <Icon sf="line.horizontal.3" />
+        <Icon sf="line.horizontal.3" md="menu" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );
