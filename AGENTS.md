@@ -83,9 +83,7 @@ Guárdalo también en `resumen.md` en la raíz de la rama (sin commitearlo) para
 
 ## 7. Revisión cruzada
 
-Quien escribe el código no lo revisa. Todo lo que hagas lo revisa Claude sobre el diff antes de mezclarse a `develop`. Esto aplica con más fuerza a SQL, pagos y permisos. Si un cambio toca esas áreas, márcalo al inicio del resumen.
-
-Si Emilio lo pide, también revisas el trabajo de Claude con el agente `revisor` (`.codex/agents/revisor.toml`). Tu informe termina en `VEREDICTO: LIMPIO` o `VEREDICTO: BLOQUEA`.
+Lo que escribe Codex lo revisa el `revisor` de Claude (Opus). Lo que escribe Claude lo revisa el `revisor` de Codex (Astra, `.codex/agents/revisor.toml`). Sin cupo de Claude, Emilio puede autorizar la unión de un PR sin bloques delicados tras leer el diff y ejecutar `scripts/unir-pr.ps1` con el informe del revisor de Codex, que debe terminar en `VEREDICTO: LIMPIO`. Los bloques delicados siguen exigiendo `planificador-critico` y el revisor Opus. Si un cambio toca esas áreas, márcalo al inicio del resumen.
 
 ## 8. Tareas que sí le tocan a Codex
 

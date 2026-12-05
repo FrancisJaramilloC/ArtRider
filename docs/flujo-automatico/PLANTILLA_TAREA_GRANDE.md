@@ -2,7 +2,7 @@
 Implementador: codex
 Plan: docs/tareas/<id>.md es el tramo N de M. Un tramo = un commit. No empieces el tramo siguiente.
 Alcance: <carpetas o archivos exactos dentro de artrider-mobile/src o tests>
-Archivos nuevos permitidos: <rutas exactas o patron>
+Archivos nuevos permitidos: <rutas literales separadas por comas, sin patrones. Cada carpeta indicada incluye sus descendientes>
 Solo lectura (referencia): <archivos que puedes leer pero no editar>
 Objetivo: <una o dos frases concretas>
 Hecho cuando: <criterios comprobables: scripts/verificar.ps1 OK, pruebas nuevas que pasan, medidas o capturas>
