@@ -6,6 +6,8 @@ Idioma de las respuestas, commits y comentarios: español.
 
 Contexto del producto: `docs/CONTEXTO_PRODUCTO.md`. Reglas de trabajo del repo: `CLAUDE.md`; si este archivo y `CLAUDE.md` se contradicen, manda `CLAUDE.md` y avisas. No vuelvas a explorar el repo entero. Lee solo los archivos que la tarea necesita.
 
+Contexto técnico del móvil (lee solo lo que la tarea toque): `docs/codex/ARQUITECTURA.md` (carpetas, servicios y RPC), `docs/codex/CONVENCIONES.md` (diseño, textos y nombres), `docs/codex/FLUJOS.md` (pantallas y datos) y `docs/codex/PRUEBAS.md` (cómo probar). Si algo ahí contradice el código, manda el código y lo anotas en el resumen.
+
 ## 1. Qué es el proyecto
 
 ArtRider es un marketplace P2P de renta de equipos para eventos en Loja, Ecuador. Quien alquila se llama Rider (en el código: client) y quien ofrece equipos se llama Partner (en el código: provider). El texto de la interfaz dice Rider y Partner. Los nombres en código, base de datos y tablas **no se renombran**.
