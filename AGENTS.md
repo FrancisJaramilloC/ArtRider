@@ -6,6 +6,8 @@ Idioma de las respuestas, commits y comentarios: español.
 
 Contexto del producto: `docs/CONTEXTO_PRODUCTO.md`. Reglas de trabajo del repo: `CLAUDE.md`; si este archivo y `CLAUDE.md` se contradicen, manda `CLAUDE.md` y avisas. No vuelvas a explorar el repo entero. Lee solo los archivos que la tarea necesita.
 
+Contexto técnico del móvil (lee solo lo que la tarea toque): `docs/codex/ARQUITECTURA.md` (carpetas, servicios y RPC), `docs/codex/CONVENCIONES.md` (diseño, textos y nombres), `docs/codex/FLUJOS.md` (pantallas y datos) y `docs/codex/PRUEBAS.md` (cómo probar). Si algo ahí contradice el código, manda el código y lo anotas en el resumen.
+
 ## 1. Qué es el proyecto
 
 ArtRider es un marketplace P2P de renta de equipos para eventos en Loja, Ecuador. Quien alquila se llama Rider (en el código: client) y quien ofrece equipos se llama Partner (en el código: provider). El texto de la interfaz dice Rider y Partner. Los nombres en código, base de datos y tablas **no se renombran**.
@@ -20,7 +22,7 @@ Carpetas del repo:
 Estas acciones están prohibidas aunque la tarea parezca pedirlas. Si crees que hacen falta, detente y pregunta.
 
 Producción y datos:
-- La base de Supabase es **producción**, plan Free, sin backups y sin proyecto de desarrollo. No ejecutes SQL contra ella. No corras migraciones, no cambies esquemas, no borres ni modifiques filas.
+- La base de Supabase es **producción**, sin proyecto de desarrollo. Los cambios de base los aplica solo `scripts/aplicar-sql.ps1`, que hace un respaldo antes de cada uno. No ejecutes SQL contra ella. No corras migraciones, no cambies esquemas, no borres ni modifiques filas.
 - No despliegues Edge Functions por ninguna vía. El despliegue sigue `CLAUDE.md` (solo con `scripts/desplegar-funcion.ps1`) y no lo hace Codex.
 - No uses ni muestres llaves de Supabase, Kushki ni ningún secreto. No leas ni edites archivos `.env`. No imprimas variables de entorno.
 - No hagas cobros ni reembolsos de prueba. Kushki está en UAT y la cuenta puede estar inactiva.
@@ -48,7 +50,7 @@ Alcance:
 
 - Leer archivos del repo y buscar con grep.
 - `git status`, `git log`, `git diff`, `git branch`, `git fetch`.
-- `pnpm tsc`, `pnpm lint`, `pnpm test`, `pnpm exec playwright test`.
+- `scripts/verificar.ps1` (tipos, lint y pruebas juntos; es la comprobacion final), y `pnpm test` o `pnpm exec playwright test` si la tarea lo pide. `pnpm tsc` y `pnpm lint` sueltos solo para revisiones intermedias.
 - Crear y editar archivos dentro del alcance de la tarea, en la rama de trabajo.
 
 ## 4. Cuándo debes detenerte y preguntar
@@ -64,9 +66,9 @@ Detente y pregunta cuando ocurra cualquiera de estas cosas:
 
 1. Antes de editar, di en 3 o 4 líneas qué vas a hacer y qué archivos vas a tocar.
 2. Haz cambios pequeños y completos. Cuando entregues un archivo, entrégalo entero, no un diff parcial.
-3. Corre `pnpm tsc` (y lint si aplica) antes de dar la tarea por terminada.
+3. Corre `scripts/verificar.ps1` antes de dar la tarea por terminada (no `pnpm tsc` ni `pnpm lint` sueltos).
 4. No tomes decisiones de diseño por tu cuenta. Si hay dos formas razonables, expón ambas y deja elegir.
-5. Si algo falla dos veces, para y reporta. No repitas el mismo intento.
+5. Si algo falla dos veces, para y reporta. No repitas el mismo intento. Para Codex el tope es 2 fallos seguidos (CLAUDE.md pone 3 para Claude; aquí manda el más estricto).
 
 ## 6. Qué entregar al terminar
 
@@ -81,10 +83,20 @@ Guárdalo también en `resumen.md` en la raíz de la rama (sin commitearlo) para
 
 ## 7. Revisión cruzada
 
-Quien escribe el código no lo revisa. Todo lo que hagas lo revisa Claude sobre el diff antes de mezclarse a `develop`. Esto aplica con más fuerza a SQL, pagos y permisos. Si un cambio toca esas áreas, márcalo al inicio del resumen.
+Lo que escribe Codex lo revisa el `revisor` de Claude (Opus). Lo que escribe Claude lo revisa el `revisor` de Codex (Astra, `.codex/agents/revisor.toml`). Sin cupo de Claude, Emilio puede autorizar la unión de un PR sin bloques delicados tras leer el diff y ejecutar `scripts/unir-pr.ps1` con el informe del revisor de Codex, que debe terminar en `VEREDICTO: LIMPIO`. Los bloques delicados siguen exigiendo `planificador-critico` y el revisor Opus. Si un cambio toca esas áreas, márcalo al inicio del resumen.
 
 ## 8. Tareas que sí le tocan a Codex
 
-Tareas aisladas y de bajo riesgo: escribir tests, corregir errores de lint, documentar, revisar accesibilidad o tamaños de botones, y cambios mecánicos y pequeños dentro de `artrider-mobile/`. Arquitectura, depuración difícil, seguridad, pagos y cambios grandes se quedan en Claude.
+Tareas aisladas y de bajo riesgo: escribir tests, corregir errores de lint, documentar, revisar accesibilidad o tamaños de botones, y cambios mecánicos y pequeños dentro de `artrider-mobile/`. También tareas grandes no delicadas (refactors de pantallas, suites de pruebas, pasadas de tokens de diseño, componentes de interfaz sin dinero), pero solo partidas en tramos según `docs/flujo-automatico/PLANTILLA_TAREA_GRANDE.md`: un tramo por tarea, máximo 300 líneas cambiadas, pruebas primero. Pagos, reembolsos, RLS, SQL, Edge Functions, llaves, auth y decisiones de negocio se quedan en Claude y en Emilio.
 
 Nota para Windows: en este equipo usa pnpm.cmd en vez de pnpm, porque el sandbox bloquea pnpm.ps1. Sigue valiendo la regla de pnpm siempre.
+
+## 9. Agentes de apoyo (modelos y cuándo usarlos)
+
+Modelo principal: Sol (`gpt-6.2-sol`). Los agentes de `.codex/agents/` solo se lanzan cuando esta seccion lo pide o Emilio lo pide.
+
+- `asesor` (Astra, esfuerzo medio, solo lectura): consultalo antes de elegir enfoque en una tarea de mas de 3 archivos, cuando algo falle dos veces seguidas y antes de declarar terminada la tarea. Si responde PARAR, detente y escribelo en resumen.md.
+- `explorador` (Luna, solo lectura): para buscar en carpetas grandes antes de leerlas tu.
+- `revisor` (Astra, solo lectura): solo cuando Emilio lo pida, para revisar el trabajo de Claude.
+- No lances mas agentes de los necesarios: cada uno gasta tokens. Maximo un `asesor` por consulta.
+- Nunca delegues pagos, reembolsos, RLS, SQL, Edge Functions, llaves ni auth: esos bloques son de Claude y de Emilio.
