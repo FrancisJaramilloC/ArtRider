@@ -46,12 +46,12 @@ Para esto: archivo, comando exacto, dónde correrlo, cómo comprobarlo, qué peg
 
 **Sesiones cortas:** actualizar `docs/ESTADO.md` al terminar cada bloque y antes de cada parada. Tras varios bloques, pedir por Discord reiniciar la sesión. Avisos: `scripts/avisar-discord.ps1 -Mensaje "…"`; respuestas por el canal, cortas.
 
-## Codex (tareas chicas)
+## Codex (tareas acotadas y tareas grandes por tramos)
 
-- Solo para tareas que cumplan `docs/flujo-automatico/PLANTILLA_TAREA.md` (archivo en `docs/tareas/`, con alcance acotado dentro de `artrider-mobile/src` o `tests`, sin servicios, contextos, pagos, precios ni checkout). Nunca para bloques delicados (pagos, reembolsos, RLS, SQL, Edge Functions, llaves, auth). Ver decisión 15 en `docs/DECISIONES.md`.
-- Se lanza solo con `scripts/tarea-codex.ps1 -Tarea docs/tareas/<id>.md -Rama <tipo>/<nombre>` (worktree aparte, sin commit ni push; `-Simular` solo valida).
-- Después siguen el commit por rutas explícitas, `revisor`, PR hacia `develop` y `scripts/unir-pr.ps1`, como en cualquier bloque.
-- Si el script dice FUERA DE ALCANCE, RECHAZADA o FALLO: avisar por Discord y parar. No reintentar ni ampliar el alcance por cuenta propia.
+- Solo para tareas que cumplan `docs/flujo-automatico/PLANTILLA_TAREA.md` (chicas) o `docs/flujo-automatico/PLANTILLA_TAREA_GRANDE.md` (grandes, por tramos de máximo 300 líneas): archivo en `docs/tareas/`, alcance dentro de `artrider-mobile/src` o `tests`, sin las capas de servicios, contextos, pagos, precios ni checkout. Nunca para bloques delicados (pagos, reembolsos, RLS, SQL, Edge Functions, llaves, auth). Ver decisiones 15, 17 y 18 en `docs/DECISIONES.md`.
+- Se lanza solo con `scripts/tarea-codex.ps1 -Tarea docs/tareas/<id>.md -Rama <tipo>/<nombre>` (opciones: `-Modelo`, `-Esfuerzo`, `-Avisar`, `-TiempoMaxMin` hasta 60). Trabaja en un worktree aparte, sin commit ni push; `-Simular` solo valida.
+- Después siguen el commit por rutas explícitas, la revisión cruzada (decisión 17), el PR hacia `develop` y `scripts/unir-pr.ps1`, como en cualquier bloque.
+- Si el script dice FUERA DE ALCANCE, DIFF EXCEDIDO, RECHAZADA o FALLO: avisar por Discord y parar. No reintentar ni ampliar el alcance por cuenta propia.
 
 ## Diseño (web y móvil)
 
