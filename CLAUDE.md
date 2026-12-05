@@ -46,6 +46,13 @@ Para esto: archivo, comando exacto, dónde correrlo, cómo comprobarlo, qué peg
 
 **Sesiones cortas:** actualizar `docs/ESTADO.md` al terminar cada bloque y antes de cada parada. Tras varios bloques, pedir por Discord reiniciar la sesión. Avisos: `scripts/avisar-discord.ps1 -Mensaje "…"`; respuestas por el canal, cortas.
 
+## Codex (tareas acotadas y tareas grandes por tramos)
+
+- Solo para tareas que cumplan `docs/flujo-automatico/PLANTILLA_TAREA.md` (chicas) o `docs/flujo-automatico/PLANTILLA_TAREA_GRANDE.md` (grandes, por tramos de máximo 300 líneas): archivo en `docs/tareas/`, alcance dentro de `artrider-mobile/src` o `tests`, sin las capas de servicios, contextos, pagos, precios ni checkout. Nunca para bloques delicados (pagos, reembolsos, RLS, SQL, Edge Functions, llaves, auth). Ver decisiones 15, 17 y 18 en `docs/DECISIONES.md`.
+- Se lanza solo con `scripts/tarea-codex.ps1 -Tarea docs/tareas/<id>.md -Rama <tipo>/<nombre>` (opciones: `-Modelo`, `-Esfuerzo`, `-Avisar`, `-TiempoMaxMin` hasta 60). Trabaja en un worktree aparte, sin commit ni push; `-Simular` solo valida.
+- Después del commit por rutas explícitas, el `revisor` de Claude (Opus) revisa lo que escribe Codex y el `revisor` de Codex (Astra) revisa lo que escribe Claude (decisión 17). Sin cupo de Claude, Emilio puede autorizar la unión de un PR sin bloques delicados hacia `develop` tras leer el diff y ejecutar `scripts/unir-pr.ps1` con el informe del revisor de Codex, que debe terminar en `VEREDICTO: LIMPIO`. Los bloques delicados siguen exigiendo `planificador-critico` y el revisor Opus.
+- Si el script dice FUERA DE ALCANCE, DIFF EXCEDIDO, RECHAZADA o FALLO: avisar por Discord y parar. No reintentar ni ampliar el alcance por cuenta propia.
+
 ## Diseño (web y móvil)
 
 - Skills de diseño (instaladas a nivel global): `ios-design-guidelines`, `android-design-guidelines` y `web-design-guidelines` de ehmo/platform-design-skills (Apple HIG, Material Design 3, WCAG 2.2). Usarlas al crear o revisar UI. No usar otras skills de diseño de Apple.
