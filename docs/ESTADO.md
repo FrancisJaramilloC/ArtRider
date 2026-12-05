@@ -1,7 +1,9 @@
 # Estado
 
-Actualizado: 2026-12-01. Repositorio público: sin secretos ni datos de usuarios.
+Actualizado: 2026-12-05. Repositorio público: sin secretos ni datos de usuarios.
 
+- **Flujo de agentes:** PR #28 (lanzador de Codex), #30 (`programador` y `revisor-ligero`) y #31 (endurecimiento del lanzador) unidos. Agentes instalados, sin ejecutar todavía (comprobar en `/agents`).
+- **Pendientes del flujo:** primer lanzamiento real de Codex; comentario antiguo sobre alcances en `scripts/tarea-codex.ps1`; hallazgos menores de la revisión del #28; usar `origin/develop` en los revisores; tildes y formato de «Subagentes» y «Modelo» en `CLAUDE.md`; registrar como decisión el agente `programador` y la elección de modelo.
 - **Hecho y unido:** 0.1 flujo automático (PR #22, incluye el contenido de los PR #20 y #21). Configuración final aplicada (165 pruebas de candados) y tareas diarias creadas y probadas.
 - **0.2 parcial:** pruebas de lógica pura hechas; faltan las de RLS (A4).
 - **1.0:** el respaldo antes de cada cambio ya está en `aplicar-sql.ps1` (esquemas `public` y `auth`) y `desplegar-funcion.ps1`. Sin probar contra el servidor real (A3). No cubre Storage ni hace volcados periódicos. Proyecto de desarrollo aparte: sin decidir (A6).
