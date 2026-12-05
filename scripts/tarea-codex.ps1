@@ -9,8 +9,8 @@
 # Su registro queda en C:\dev\ArtRider-worktrees\<rama>.log (fuera del worktree).
 # El registro y el prompt quedan fuera del worktree a proposito: los escribe el script.
 # Autenticacion: Codex debe tener la sesion guardada (codex login). Se quitan del entorno las
-# variables con KEY, SECRET, TOKEN, PASSWORD, WEBHOOK, SUPABASE, DISCORD, PW_ o DB_URL, asi que no
-# funciona una autenticacion por variable de entorno.
+# variables con KEY, SECRET, TOKEN, PASSWORD, WEBHOOK, SUPABASE, DISCORD, PW_, DB_URL, KUSHKI,
+# PRIVATE o CREDENTIAL, asi que no funciona una autenticacion por variable de entorno.
 # Nada de esto es una frontera de seguridad: el filtro de palabras y de rutas es por texto.
 param(
     [Parameter(Mandatory = $true)][string]$Tarea,
@@ -30,7 +30,7 @@ $ErrorActionPreference = 'Continue'
 $DirectorioScript = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Raiz = Split-Path -Parent $DirectorioScript
 $Trabajos = 'C:\dev\ArtRider-worktrees'
-$PatronSensible = '(?i)KEY|SECRET|TOKEN|PASSWORD|WEBHOOK|SUPABASE|DISCORD|PW_|DB_URL'
+$PatronSensible = '(?i)KEY|SECRET|TOKEN|PASSWORD|WEBHOOK|SUPABASE|DISCORD|PW_|DB_URL|KUSHKI|PRIVATE|CREDENTIAL'
 
 # Capas con logica delicada (sesion, dinero, base): no se dan a Codex. Cuenta estar dentro de ellas,
 # ser una de ellas o ser una carpeta que las contiene (por ejemplo artrider-mobile/src).
@@ -44,6 +44,10 @@ $CapasDelicadas = @(
     'artrider-mobile/src/app/cart.tsx',
     'artrider-mobile/src/app/provider/earnings.tsx',
     'artrider-mobile/src/components/auth',
+    'artrider-mobile/src/app/(auth)',
+    'artrider-mobile/src/app/auth',
+    'artrider-mobile/src/screens/auth',
+    'artrider-mobile/src/hooks/useauth.ts',
     'artrider-mobile/src/components/bookings/bookinglistcard.tsx',
     'artrider-mobile/src/components/bookings/ordergroupcard.tsx',
     'artrider-mobile/src/components/bookings/orderlinerow.tsx',
