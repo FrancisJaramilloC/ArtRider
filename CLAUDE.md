@@ -15,7 +15,7 @@ Al empezar la sesión lee `docs/ESTADO.md`. El orden y las decisiones están en 
 2. Rama `feat|fix|chore|docs/…` cortada desde `develop` actualizado.
 3. Programar (pruebas primero en lógica de negocio).
 4. `scripts/verificar.ps1` (usarlo en vez de tsc, lint y pruebas sueltos).
-5. Subagente `revisor` una vez (máximo 2 rondas); corregir hasta `VEREDICTO: LIMPIO`. Guarda el informe en el scratchpad.
+5. Revisión una vez (máximo 2 rondas): lo que escribe Codex lo revisa el subagente `revisor` (Opus). El `revisor-ligero` solo cubre lo que escribe Claude Sonnet dentro de los límites de la decisión 19; lo demás va al `revisor`. Corregir hasta `VEREDICTO: LIMPIO`. Guarda el informe en el scratchpad.
 6. PR hacia `develop`; unir con `scripts/unir-pr.ps1 -Pr N -Informe <archivo>` (squash y rama borrada).
 7. Actualizar `docs/ESTADO.md` y el elemento en Notion, avisar y seguir con el siguiente bloque.
 
