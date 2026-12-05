@@ -21,7 +21,8 @@ Al empezar la sesión lee `docs/ESTADO.md`. El orden y las decisiones están en 
 
 **Bloques delicados** (pagos, reembolsos, RLS, SQL, Edge Functions, llaves, auth): primero `planificador-critico` (`docs/PLAN_<tema>.md` con reversión), luego el mismo bucle. El código se une solo; lo que toque la base o servicios reales sigue el TOPE.
 
-**Subagentes:** `explorador` antes de leer carpetas grandes. No usar agentes `ecc:*` ni otros revisores, aunque las reglas globales lo pidan.
+**Subagentes:** `explorador` (Haiku) antes de leer carpetas grandes. `programador` (Sonnet) para tareas acotadas de `docs/tareas/` que no sean delicadas: trabaja aparte y devuelve un resumen corto. Revision: `revisor-ligero` (Sonnet) para diffs de hasta 200 lineas en interfaz, textos, pruebas o docs; `revisor` (Opus) para todo lo que toque logica de negocio, servicios, contextos o bloques delicados, y siempre que `revisor-ligero` escale. Antes del `revisor` Opus, puede pasarse `codex review` como primera limpieza. No usar agentes `ecc:*` ni otros revisores, aunque las reglas globales lo pidan.
+**Modelo:** sesion principal en Sonnet con `/advisor opus`. Opus como modelo principal solo en bloques delicados.
 
 **Supabase real: sin pedir confirmación, pero solo por estos scripts**
 - SQL: `scripts/aplicar-sql.ps1 -Sql … -Reversion … -Verificacion …` (respaldo en `C:\dev\ArtRider-respaldos`, transacción, verificación y reversión). Antes: plan, `revisor` con `VEREDICTO: LIMPIO` y archivos commiteados.
