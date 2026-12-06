@@ -36,6 +36,10 @@ function Save-Informe([string]$Cuerpo, [string]$Veredicto, [string]$Tokens) {
 
 try {
     $sha = Get-ShaRama $Raiz $Rama -PermitirCambios:$Simular
+    if (-not $Simular) {
+        git -C $Raiz fetch --quiet origin develop
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo hacer fetch de develop.' }
+    }
     $archivos = @(git -C $Raiz diff --name-only --no-renames origin/develop...HEAD)
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo comparar con origin/develop.' }
     $lineas = 0
@@ -54,7 +58,7 @@ if ($Simular) {
 if (-not $archivos.Count) { Stop-Revision 'la rama no tiene cambios contra develop.' }
 
 try { $diff = Get-DiffRama $Raiz } catch { Stop-Revision $_.Exception.Message }
-$secretos = @(Find-Secreto $diff)
+$secretos = @(Find-Secreto $diff) + @(Find-ArchivoSensible $archivos)
 if ($secretos.Count) {
     Save-Informe "- [alta] posible secreto en el diff: $($secretos -join ', '). No se envio a ningun modelo." 'BLOQUEA' 'sin modelo'
     Stop-Revision 'SECRETO en el diff.' 2

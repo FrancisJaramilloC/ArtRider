@@ -41,9 +41,16 @@ if ($LASTEXITCODE -ne 0 -or [int]"$nuevos" -lt 1) { Stop-Publicacion 'la rama no
 # Se mira cada commit, no solo el resultado final: lo agregado y luego borrado tambien queda publicado.
 $historial = [IO.Path]::GetTempFileName()
 try {
-    git -C $Raiz log -p --no-color --no-ext-diff "--output=$historial" origin/develop..HEAD
+    git -C $Raiz log -p --diff-merges=first-parent --no-color --no-ext-diff "--output=$historial" origin/develop..HEAD
     if ($LASTEXITCODE -ne 0) { Stop-Publicacion 'no se pudo leer el historial de la rama.' }
     $secretos = @(Find-Secreto ([IO.File]::ReadAllText($historial)))
+    # Los mensajes de commit tambien se publican.
+    $mensajes = @(git -C $Raiz log --format=%B origin/develop..HEAD)
+    if ($LASTEXITCODE -ne 0) { Stop-Publicacion 'no se pudo leer los mensajes de commit.' }
+    $secretos += @(Find-Secreto (($mensajes | ForEach-Object { "+$_" }) -join "`n"))
+    $tocados = @(git -C $Raiz log --diff-merges=first-parent --name-only --format= origin/develop..HEAD)
+    if ($LASTEXITCODE -ne 0) { Stop-Publicacion 'no se pudo listar los archivos de la rama.' }
+    $secretos += @(Find-ArchivoSensible $tocados)
 } finally { [IO.File]::Delete($historial) }
 if (-not $Titulo) { $Titulo = "$(git -C $Raiz log -1 --format=%s)" }
 $Titulo = (ConvertTo-TextoPublico $Titulo) -replace '"', "'"

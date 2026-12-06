@@ -51,6 +51,13 @@ Assert-Igual 'BLOQUEA' (Get-Veredicto '') 'vacio bloquea'
 $publico = ConvertTo-TextoPublico "ver C:\dev\ArtRider\a.ts y /c/Users/x/b con $($ejemplos[0])"
 Assert-Igual $false ($publico -match 'C:\\|/c/Users|abcdefgh12345678') 'quita rutas absolutas y secretos'
 
+Assert-Igual $false ((ConvertTo-TextoPublico 'ver /c/Users/x/b') -match '/c/Users') 'quita rutas estilo bash'
+Assert-Igual $true (Test-RutaDelicada 'a/Pagos/x.ts' @('a/Pagos')) 'capa con mayusculas'
+Assert-Igual 2 @(Find-ArchivoSensible @('.env', 'a/.env.local', 'a/.env.example', 'a/b.ts')).Count 'marca archivos de entorno'
+foreach ($llave in ('AKIA' + 'ABCDEFGHIJKLMNOP'), ('sk_live_' + 'abcdefghijkl1234')) {
+    Assert-Igual 1 @(Find-Secreto "+x $llave").Count 'detecta llaves de proveedor'
+}
+
 Assert-Igual $true (Test-LimiteUso 'You have hit your usage limit. Try again later.') 'reconoce limite'
 Assert-Igual $false (Test-LimiteUso 'error de red') 'no confunde otros errores'
 
@@ -60,7 +67,9 @@ $rama = (git -C $Raiz branch --show-current)
 $informe = Join-Path $Raiz ('docs\informes-locales\' + ($rama -replace '/', '-') + '.md')
 $habia = Test-Path -LiteralPath $informe
 $refsAntes = (git -C $Raiz for-each-ref) -join "`n"
-foreach ($script in 'revisar-rama.ps1', 'publicar-rama.ps1') {
+$simulables = if ($rama -cmatch '^(feat|fix|chore|docs|test)/') { 'revisar-rama.ps1', 'publicar-rama.ps1' }
+else { Write-Output 'Aviso: fuera de una rama de trabajo no se prueba la simulacion completa.' }
+foreach ($script in $simulables) {
     $extra = if ($script -eq 'revisar-rama.ps1') { @('-Autor', 'claude') } else { @() }
     $salida = & $motor -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts $script) -Rama $rama -Raiz $Raiz -Simular @extra
     Assert-Igual 0 $LASTEXITCODE "$script -Simular sale bien"

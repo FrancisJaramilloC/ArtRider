@@ -29,7 +29,8 @@ function Get-CapasDelicadas([Parameter(Mandatory = $true)][string]$RutaTareaCode
 function Test-RutaDelicada([string]$Ruta, [string[]]$Capas) {
     $r = ($Ruta -replace '\\', '/').ToLowerInvariant().TrimEnd('/')
     foreach ($capa in $Capas) {
-        if ($r -eq $capa -or $r.StartsWith("$capa/") -or $capa.StartsWith("$r/")) { return $true }
+        $c = $capa.ToLowerInvariant()
+        if ($r -eq $c -or $r.StartsWith("$c/") -or $c.StartsWith("$r/")) { return $true }
     }
     return $false
 }
@@ -53,6 +54,11 @@ function Find-Secreto([string]$Diff) {
     foreach ($nombre in $script:PatronesSecreto.Keys) {
         if ($agregado -cmatch $script:PatronesSecreto[$nombre]) { $nombre }
     }
+}
+
+# Archivos de entorno o de llaves: no se publican ni se mandan a un modelo.
+function Find-ArchivoSensible([string[]]$Archivos) {
+    $Archivos | Where-Object { $_ -match '(?i)(^|/)\.env(?!\.(example|template)$)(\.[\w.-]+)?$|\.(pem|p8|p12|pfx|jks|keystore)$' }
 }
 
 # Lo que sale a GitHub o a Discord: sin secretos ni rutas del equipo.
@@ -85,7 +91,10 @@ function Get-ShaRama([string]$Raiz, [string]$Rama, [switch]$PermitirCambios) {
     if ($LASTEXITCODE -ne 0 -or "$actual" -cne $Rama) { throw "La carpeta indicada no esta en la rama $Rama." }
     $cambios = @(git -C $Raiz status --porcelain --untracked-files=no)
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar git status.' }
-    if ($cambios.Count -and -not $PermitirCambios) { throw 'Hay cambios sin commitear.' }
+    # Un archivo sin versionar en el codigo haria pasar la verificacion de algo que no esta en el commit.
+    $sueltos = @(git -C $Raiz status --porcelain --untracked-files=all -- art-rider artrider-mobile supabase scripts)
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar git status.' }
+    if (($cambios.Count -or $sueltos.Count) -and -not $PermitirCambios) { throw 'Hay cambios sin commitear.' }
     $sha = git -C $Raiz rev-parse HEAD
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo leer el HEAD.' }
     return "$sha"
