@@ -64,9 +64,14 @@ function Find-SecretoEnTexto([string]$Texto) {
 # Texto del informe local: la respuesta del modelo pasa por ConvertTo-TextoPublico antes de guardarse
 # y el veredicto final lo pone el script, nunca el modelo.
 function Format-InformeRevision([string]$Cuerpo, [string]$Veredicto, [string]$Sha, [string]$Revisor, [string]$Tokens) {
-    $sinLinea = $Cuerpo -replace '(?m)^[\s*_`]*VEREDICTO:.*$', ''
+    $sinLinea = $Cuerpo -replace '(?m)^[ \t*_`]*VEREDICTO:.*$', ''
     # Si el modelo envolvio la respuesta entera en un bloque de codigo, se quitan las vallas de los extremos.
-    $sinLinea = ($sinLinea.Trim() -replace '^`{3,}[\w-]*[ \t]*\r?\n', '' -replace '\r?\n[ \t]*`{3,}\s*$', '')
+    # Solo cuando hay exactamente dos vallas y son la primera y la ultima linea; si no, el markdown queda como vino.
+    $filas = @($sinLinea.Trim() -split "`r?`n")
+    $vallas = @($filas | Where-Object { $_ -match '^\s*`{3,}' }).Count
+    if ($filas.Count -ge 2 -and $vallas -eq 2 -and $filas[0] -match '^\s*`{3,}[\w-]*\s*$' -and $filas[-1] -match '^\s*`{3,}\s*$') {
+        $sinLinea = ($filas | Select-Object -Skip 1 | Select-Object -First ($filas.Count - 2)) -join "`n"
+    }
     $limpio = (ConvertTo-TextoPublico $sinLinea).Trim()
     return (@($limpio, '', "Commit: $Sha", "Revisor: $Revisor", "Tokens: $Tokens", '', "VEREDICTO: $Veredicto") -join "`n") + "`n"
 }
@@ -89,11 +94,18 @@ function ConvertTo-TextoPublico([string]$Texto) {
 # Tolera espacios, negritas, cursivas y comillas invertidas alrededor de la linea, pero el texto debe ser exacto
 # (mayusculas incluidas). Un veredicto en medio del texto no cuenta; si hay dos al final, gana el ultimo.
 function Read-Veredicto([string]$Texto) {
-    $lineas = @("$Texto".Split("`n") | ForEach-Object { $_.Trim() } |
-        Where-Object { $_ -and $_ -notmatch '^`{3,}[\w-]*$' })
+    $lineas = @("$Texto".Split("`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    # Las vallas solo se quitan si envuelven la respuesta entera (primera y ultima linea): una valla suelta
+    # al final, o una cita del diff con un VEREDICTO dentro, no puede dar LIMPIO.
+    if ($lineas.Count -ge 2 -and $lineas[0] -match '^`{3,}[\w-]*$' -and $lineas[-1] -match '^`{3,}$') {
+        $lineas = @($lineas | Select-Object -Skip 1 | Select-Object -First ($lineas.Count - 2))
+    }
     if (-not $lineas.Count) { return '' }
-    $ultima = $lineas[-1].Trim('*', '_', '`', ' ', "`t", "`r")
-    if ($ultima -cmatch '^VEREDICTO: (LIMPIO|BLOQUEA)$') { return $Matches[1] }
+    $normales = @($lineas | ForEach-Object { $_.Trim('*', '_', '`', ' ', "`t", "`r") })
+    if ($normales[-1] -cmatch '^VEREDICTO: (LIMPIO|BLOQUEA)$') { return $Matches[1] }
+    # Un BLOQUEA suelto en medio del texto no es un veredicto valido, pero tampoco se puede reintentar hasta
+    # conseguir un LIMPIO: se queda en BLOQUEA.
+    if (@($normales | Where-Object { $_ -match '(?i)^VEREDICTO:\s*BLOQUEA' }).Count) { return 'BLOQUEA' }
     return ''
 }
 
