@@ -66,11 +66,12 @@ if ($Pausar) {
     if ($Simular) { Write-Output 'SIMULACION: se crearia PAUSAR-EMULADOR y se apagaria el emulador propio; no se escribio nada.'; exit 3 }
     New-Item -ItemType Directory -Force $Informes | Out-Null
     [IO.File]::WriteAllText((Get-RutaPausaEmulador $Repo), "pausado $(Get-Date -Format s)`n")
-    Stop-Emulador
+    if ($Sdk) { Stop-Emulador }
     Write-Output 'EMULADOR: pausado (existe docs\informes-locales\PAUSAR-EMULADOR); no arrancara hasta -Reanudar.'
     exit 3
 }
 if ($Reanudar) {
+    if ($Simular) { Write-Output 'SIMULACION: se borraria PAUSAR-EMULADOR; no se escribio nada.'; exit 0 }
     Remove-Item -LiteralPath (Get-RutaPausaEmulador $Repo) -Force -ErrorAction SilentlyContinue
     Write-Output 'EMULADOR: reanudado (se borro PAUSAR-EMULADOR).'
     exit 0
@@ -109,11 +110,13 @@ if ($decision.Modo -eq 'web') {
     $logPw = Join-Path $Informes 'emulador-playwright.log'
     $procPw = Start-Process -FilePath 'pnpm.cmd' -ArgumentList @('exec', 'playwright', 'test', '--project=publico-pixel-7', '--reporter=line') `
         -WorkingDirectory $Movil -WindowStyle Hidden -PassThru -RedirectStandardOutput $logPw -RedirectStandardError "$logPw.err"
+    $null = $procPw.Handle
     # El tope -MaxMinutos tambien vale aqui: si se agota, se mata el arbol de procesos (pnpm, node, navegador).
     if (-not $procPw.WaitForExit([int]($MaxMinutos * 60 * 1000))) {
         Stop-Arbol $procPw.Id
         Exit-Prueba 1 "PRUEBA: FALLO | Playwright supero los $MaxMinutos min y se detuvo" 'alerta'
     }
+    $null = $procPw.Handle   # en Windows PowerShell 5.1 ExitCode sale vacio si no se lee el Handle antes
     $codigoPw = $procPw.ExitCode
     if ($codigoPw -eq 0) { Exit-Prueba 0 'PRUEBA: OK | Playwright publico-pixel-7 (Expo web)' }
     $salida = if (Test-Path -LiteralPath $logPw) { [IO.File]::ReadAllText($logPw) } else { '' }

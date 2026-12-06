@@ -26,7 +26,7 @@ function Get-RamLibreMB {
     return [int][Math]::Floor($os.FreePhysicalMemory / 1024)
 }
 
-# El emulador necesita su memoria mas el sistema; por debajo del piso no se arranca para no ahogar el PC de Emilio.
+# El emulador necesita su memoria mas el sistema; por debajo del piso no se arranca para no ahogar el equipo de desarrollo.
 function Test-RamSuficiente([int]$LibreMB, [int]$MinimoMB) { return ($LibreMB -ge $MinimoMB) }
 
 # Argumentos del emulador: sin ventana ni audio, memoria y nucleos acotados.
@@ -47,7 +47,7 @@ function Test-AceleracionEmulador([string]$Sdk) {
     $exe = Join-Path $Sdk 'emulator\emulator.exe'
     if (-not (Test-Path -LiteralPath $exe)) { return $false }
     $texto = (& $exe -accel-check 2>&1 | Out-String)
-    return [bool]($texto -match '(?i)is installed and usable|accel(eration)? .*(OK|usable)')
+    return [bool]($texto -match '(?im)^\s*(WHPX|HAXM|KVM|Hyper-V)\b.*\bis installed and usable')
 }
 
 # Interruptor local para pausar el emulador sin tocar el resto: mientras exista, no arranca.
