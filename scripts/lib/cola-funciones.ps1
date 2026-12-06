@@ -79,18 +79,22 @@ function Write-FilaCola([string]$Ruta, $Tarea) {
 }
 
 # Alcance de una ficha: las lineas "Alcance:" y "Archivos nuevos permitidos:", en minusculas y con "/".
-# Devuelve $null si la ficha no existe, no tiene "Alcance" o tiene una plantilla sin rellenar o un "..".
+# Devuelve $null si la ficha no existe, no tiene "Alcance" o tiene algo que no es una ruta relativa simple
+# (plantilla sin rellenar, comillas, comodines, ";", rutas absolutas o ".."): en ese caso cuenta como conflicto.
 function Get-AlcanceFicha([string]$RutaFicha) {
     if (-not (Test-Path -LiteralPath $RutaFicha -PathType Leaf)) { return $null }
     $rutas = @()
     $hayAlcance = $false
     foreach ($linea in ([IO.File]::ReadAllText($RutaFicha) -split "`r?`n")) {
         if ($linea -notmatch '^\s*(Alcance|Archivos nuevos permitidos)\s*:\s*(.*)$') { continue }
-        if ($Matches[1] -ceq 'Alcance') { $hayAlcance = $true }
+        if ($Matches[1] -eq 'Alcance') { $hayAlcance = $true }
         foreach ($celda in ($Matches[2] -split ',')) {
-            $ruta = ($celda.Trim() -replace '\\', '/').Trim('/').ToLowerInvariant()
+            $ruta = ($celda.Trim() -replace '\\', '/').ToLowerInvariant()
+            if ($ruta.StartsWith('/')) { return $null }
+            $ruta = $ruta.TrimEnd('/')
             if (-not $ruta -or $ruta -match '^(ninguno|ninguna|-)$') { continue }
-            if ($ruta -match '[<>]|(^|/)\.\.?(/|$)') { return $null }
+            # Solo rutas relativas simples: una comilla, un comodin, un ";" o una ruta absoluta no se pueden comparar.
+            if ($ruta -notmatch '^[a-z0-9._@+()\[\]-]+(/[a-z0-9._@+()\[\]-]+)*$' -or $ruta -match '(^|/)\.\.?(/|$)') { return $null }
             $rutas += $ruta
         }
     }
@@ -125,6 +129,18 @@ function Get-ConflictoAlcance($Candidata, $Tareas, [string]$RaizFichas) {
     return ''
 }
 
+# Primera pendiente del dueno que no choque con una activa. Sin $RaizFichas no se comprueba el alcance.
+# La usan la toma real y la simulacion, para que anuncien lo mismo. Siempre termina: cada vuelta descarta un id distinto.
+function Select-SiguienteSinConflicto($Tareas, [string]$Dueno, [string[]]$Excluir, [string]$RaizFichas) {
+    $descartadas = @($Excluir)
+    while ($true) {
+        $tarea = Select-Siguiente $Tareas $Dueno $descartadas
+        if (-not $tarea) { return }
+        if (-not $RaizFichas -or -not (Get-ConflictoAlcance $tarea $Tareas $RaizFichas)) { return $tarea }
+        $descartadas += $tarea.Id
+    }
+}
+
 # Con -RaizFichas, la comprobacion de alcance y la toma ocurren dentro del mismo candado de la cola:
 # dos bucles no pueden tomar a la vez dos tareas que tocan los mismos archivos.
 function Invoke-TomarTarea {
@@ -139,14 +155,8 @@ function Invoke-TomarTarea {
     Invoke-ConCandadoCola $Ruta $EsperaSeg {
         if (Test-Path -LiteralPath $RutaParar) { return }
         $todas = @(Get-Cola -Ruta $Ruta)
-        $descartadas = @($Excluir)
-        $tarea = $null
-        while ($true) {
-            $tarea = Select-Siguiente $todas $Dueno $descartadas
-            if (-not $tarea) { return }
-            if (-not $RaizFichas -or -not (Get-ConflictoAlcance $tarea $todas $RaizFichas)) { break }
-            $descartadas += $tarea.Id
-        }
+        $tarea = Select-SiguienteSinConflicto $todas $Dueno $Excluir $RaizFichas
+        if (-not $tarea) { return }
         $tarea.Estado = 'en curso'
         Write-FilaCola $Ruta $tarea
         $tarea

@@ -32,11 +32,11 @@ try {
     $tarea = $null
     switch ($Accion) {
         'listar' { Get-Cola -Ruta $Ruta | ForEach-Object { Format-FilaCola $_ } }
-        'siguiente' { $tarea = Get-SiguienteTarea -Ruta $Ruta -Dueno $Dueno }
+        'siguiente' { $tarea = Select-SiguienteSinConflicto @(Get-Cola -Ruta $Ruta) $Dueno @() $RaizFichas }
         'tomar' {
             if ($Simular) {
                 if (Test-Path -LiteralPath $RutaParar) { Write-Output 'SIMULACION: existe PARAR; no se tomaria ninguna.'; exit 0 }
-                $tarea = Get-SiguienteTarea -Ruta $Ruta -Dueno $Dueno
+                $tarea = Select-SiguienteSinConflicto @(Get-Cola -Ruta $Ruta) $Dueno @() $RaizFichas
                 Write-Output 'SIMULACION: no se escribio nada.'
             } else { $tarea = Invoke-TomarTarea -Ruta $Ruta -Dueno $Dueno -RutaParar $RutaParar -RaizFichas $RaizFichas }
         }

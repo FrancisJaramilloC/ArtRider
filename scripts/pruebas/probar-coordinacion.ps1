@@ -52,6 +52,16 @@ try {
     [IO.File]::WriteAllText((Join-Path $tareas 'f6.md'), "Alcance: `n", $utf8)
     Assert-Igual $null (Get-AlcanceFicha (Join-Path $tareas 'f6.md')) 'Alcance vacio'
 
+    # Fichas de otros duenos pueden traer cualquier cosa: lo que no sea una ruta relativa simple no se compara
+    foreach ($raro in 'artrider-mobile/src/*.tsx', '`artrider-mobile/src`', 'c:/dev/ArtRider/x', 'a/b; c/d', '"a/b"', '/etc/x', 'a b/c') {
+        New-Ficha 'raro' $raro
+        Assert-Igual $null (Get-AlcanceFicha (Join-Path $tareas 'raro.md')) "ruta no simple: $raro"
+    }
+    New-Ficha 'expo' 'artrider-mobile/src/app/(tabs)/[id].tsx, artrider-mobile/src/app/_layout.tsx'
+    Assert-Igual 2 @(Get-AlcanceFicha (Join-Path $tareas 'expo.md')).Count 'rutas de Expo Router con () y []'
+    [IO.File]::WriteAllText((Join-Path $tareas 'minus.md'), "alcance: a/b`n", $utf8)
+    Assert-Igual 'a/b' ((Get-AlcanceFicha (Join-Path $tareas 'minus.md')) -join ',') 'Alcance en minusculas tambien vale'
+
     # --- Solapes
     Assert-Igual $true (Test-AlcancesSeSolapan @('a/b') @('a/b')) 'iguales'
     Assert-Igual $true (Test-AlcancesSeSolapan @('a') @('a/b/c.ts')) 'una contiene a la otra'
@@ -70,6 +80,18 @@ try {
     Assert-Igual 'en curso' (Get-EstadoDe $cola 'x3') 'la tomada queda en curso'
     $t = Invoke-TomarTarea -Ruta $cola -Dueno claude -RutaParar $parar -RaizFichas $temporal
     Assert-Igual $null $t 'no queda nada tomable'
+
+    # --- Un solape que viene solo de "Archivos nuevos permitidos"
+    New-Ficha 'n1' 'artrider-mobile/src/screens/provider' 'artrider-mobile/src/components/ui/Nuevo.tsx'
+    New-Ficha 'n2' 'artrider-mobile/src/components/ui'
+    $cola = New-Cola @((Get-Fila 'n1' 'codex' 'en curso'), (Get-Fila 'n2' 'claude'))
+    Assert-Igual $null (Invoke-TomarTarea -Ruta $cola -Dueno claude -RutaParar $parar -RaizFichas $temporal) 'choca solo por archivos nuevos permitidos'
+
+    # --- La simulacion anuncia lo mismo que la toma real
+    $cola = New-Cola @((Get-Fila 'x1' 'codex' 'en curso'), (Get-Fila 'x2' 'claude'), (Get-Fila 'x3' 'claude'))
+    $salida = & $motor -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'cola.ps1') -Accion tomar -Dueno claude -Ruta $cola -RaizFichas $temporal -Simular
+    Assert-Igual $true (($salida -join ' ') -match '\| x3 \|') 'la simulacion salta la que choca'
+    Assert-Igual 'pendiente' (Get-EstadoDe $cola 'x3') 'la simulacion no escribe'
 
     # --- Sin RaizFichas el comportamiento anterior no cambia
     $cola = New-Cola @((Get-Fila 'x1' 'codex' 'en curso'), (Get-Fila 'x2' 'claude'))
