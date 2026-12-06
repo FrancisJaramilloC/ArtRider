@@ -1,4 +1,4 @@
-# Funciones del ciclo continuo (estado, limites de uso, dependencias, latido, consumo). Sin vias de union. Solo definiciones; codigo en ASCII.
+# Funciones del ciclo continuo (estado, topes, condiciones de union, latido, consumo). Solo definiciones; codigo en ASCII.
 # Requiere cargar antes scripts\lib\cola-funciones.ps1, scripts\lib\revision-funciones.ps1 y scripts\ciclo\plan-funciones.ps1 (Get-CampoFicha).
 # Nada aqui llama a modelos, a GitHub ni a Discord: todo se prueba con datos de ejemplo (scripts\pruebas\probar-ciclo.ps1).
 $script:EsperasLimiteMin = @(30, 60, 120, 300)
@@ -8,8 +8,8 @@ $script:MaximoLatidoMin = 10
 function New-EstadoCiclo {
     return [pscustomobject]@{
         Version = 1; ReanudarCodex = ''; ReanudarClaude = ''; FallosLimiteCodex = 0; FallosLimiteClaude = 0
-        FallosSeguidos = 0; Parada = ''
-        BloquesPlanificados = @(); BloquesAnunciados = @()
+        FechaUnidos = ''; UnidosHoy = 0; FallosSeguidos = 0; Parada = ''
+        BloquesPlanificados = @(); BloquesAnunciados = @(); UltimoDevelopSano = ''
     }
 }
 
@@ -46,6 +46,12 @@ function Test-SigueEnLimite([string]$Reanudar, [datetime]$Ahora) {
     return ($Ahora -lt $hora)
 }
 
+# El contador de uniones es por dia: otro dia, vuelve a cero.
+function Update-ContadorDia($Estado, [datetime]$Ahora) {
+    $hoy = $Ahora.ToString('yyyy-MM-dd')
+    if ($Estado.FechaUnidos -cne $hoy) { $Estado.FechaUnidos = $hoy; $Estado.UnidosHoy = 0 }
+}
+
 # --- Cola: bloques y dependencias ---
 function Get-BloqueDeFila($Fila) {
     if ("$($Fila.Notas)" -match 'bloque (B\d{2})') { return $Matches[1] }
@@ -73,10 +79,100 @@ function Test-BloqueCerrado($Filas, [string]$Bloque) {
     return ($propias.Count -gt 0 -and @($propias | Where-Object { $_.Estado -cne 'hecha' }).Count -eq 0)
 }
 
-# Un bloque esta listo para Emilio cuando tiene filas y todas estan en PR o hechas (nada pendiente, en curso ni por revisar).
-function Test-BloquePrListo($Filas, [string]$Bloque) {
-    $propias = @($Filas | Where-Object { (Get-BloqueDeFila $_) -ceq $Bloque })
-    return ($propias.Count -gt 0 -and @($propias | Where-Object { $_.Estado -cne 'hecha' -and $_.Estado -cne 'en PR' }).Count -eq 0)
+# --- Condiciones de union ---
+# Lo que nunca se une solo, por mucho que el revisor diga LIMPIO.
+function Test-ArchivoNoUnible([string]$Ruta, [string[]]$Capas) {
+    $r = ($Ruta -replace '\\', '/')
+    # Lo que dirige al propio ciclo (scripts, plan, fichas, cola, propuestas) y la configuracion de compilacion/despliegue nunca se une solo.
+    if ($r -match '(?i)^(scripts|\.claude|\.codex|\.github|supabase|art-rider|docs/sql|docs/flujo-automatico|docs/tareas|docs/propuestas)/') { return $true }
+    if ($r -match '(?i)^docs/(PLAN|DECISIONES|COLA|COLA\.plantilla|ESTADO|AUTOMATIZACION|PLAN_[^/]+)\.md$') { return $true }
+    if ($r -match '(?i)(^|/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|\.npmrc|CLAUDE\.md|AGENTS\.md|eas\.json|app\.json|app\.config\.[a-z]+|babel\.config\.[a-z]+|metro\.config\.[a-z]+|tsconfig[^/]*\.json|eslint[^/]*|\.eslint[^/]*|jest\.config\.[a-z]+|playwright\.config\.[a-z]+|\.gitignore|\.gitattributes|\.editorconfig)$' -or $r -match '(?i)(^|/)(\.husky|patches)/') { return $true }
+    if ($r -match '(?i)(^|/)\.env(\.|$)|\.sql$') { return $true }
+    return [bool](Test-RutaDelicada $r $Capas)
+}
+
+# Cada archivo del PR debe estar dentro de las rutas de "Alcance" de la ficha (minusculas, sin barra final). Sin alcance legible: no.
+function Test-ArchivosEnAlcance([string[]]$Archivos, $Alcance) {
+    $alc = @($Alcance | Where-Object { $_ })
+    if (-not $alc.Count -or -not @($Archivos).Count) { return $false }
+    foreach ($a in $Archivos) {
+        $r = ($a -replace '\\', '/').ToLowerInvariant().TrimEnd('/')
+        $dentro = $false
+        foreach ($p in $alc) { if ($r -ceq $p -or $r.StartsWith($p + '/')) { $dentro = $true; break } }
+        if (-not $dentro) { return $false }
+    }
+    return $true
+}
+
+# Valor de la linea "Revisor:" del informe local ('' si no esta).
+function Get-RevisorInforme([string]$Texto) {
+    if ($Texto -match '(?m)^Revisor:[ \t]*(\S.*?)[ \t]*$') { return $Matches[1] }
+    return ''
+}
+
+# Motivo por el que un PR ya no vale justo antes de unir ('' si sigue siendo el evaluado): abierto, base develop, misma cabeza y worktree en ese SHA.
+function Get-MotivoPrCambiado($Vivo, [string]$ShaEvaluado, [string]$HeadLocal) {
+    if (-not $ShaEvaluado) { return 'no hay SHA evaluado' }
+    if (-not $Vivo -or "$($Vivo.state)" -cne 'OPEN' -or "$($Vivo.baseRefName)" -cne 'develop' -or "$($Vivo.headRefOid)" -cne $ShaEvaluado) { return 'el PR cambio despues de evaluarlo' }
+    if ($HeadLocal -cne $ShaEvaluado) { return 'el worktree ya no esta en el commit evaluado' }
+    return ''
+}
+
+# Entre los PR abiertos de una rama, el unico valido: del mismo repositorio, base develop y cabeza igual al SHA evaluado.
+function Select-PrPropio($Prs, [string]$Sha) {
+    if (-not $Sha) { return $null }
+    return (@($Prs | Where-Object { $_ -and -not $_.isCrossRepository -and $_.baseRefName -ceq 'develop' -and $_.headRefOid -ceq $Sha }) | Select-Object -First 1)
+}
+
+# El informe local vale solo si su ultima linea es LIMPIO y su "Commit:" es el SHA exacto que se va a unir.
+function Test-InformeLimpioDelCommit([string]$Texto, [string]$Sha) {
+    if (-not $Texto -or -not $Sha) { return $false }
+    $ultima = ($Texto.Trim() -split "`n")[-1].Trim()
+    if ($ultima -cne 'VEREDICTO: LIMPIO') { return $false }
+    return (($Texto -match '(?m)^Commit:\s*([0-9a-f]{40})\s*$') -and ($Matches[1] -ceq $Sha))
+}
+
+# $C: Unir, Parar, PrCoincide, VeredictoLimpio (informe LIMPIO del commit exacto), VerificarOk, Dueno, Delicado, Riesgo, Archivos, DiffLineas, LimiteDiff, Secreto,
+# DevelopSano, UnidosHoy, MaxUnidosDia, UnidosCorrida, MaxUnidosCorrida, Capas. Devuelve Ok y la lista de motivos que lo impiden.
+function Test-CondicionesUnion($C) {
+    $m = @()
+    if (-not $C.Unir) { $m += 'la bandera de union esta apagada' }
+    if (-not $C.PrCoincide) { $m += 'el PR no existe, viene de un fork o no coincide con el commit local' }
+    if ($C.Parar) { $m += 'existe PARAR' }
+    if (-not $C.VeredictoLimpio) { $m += 'el revisor no dio VEREDICTO: LIMPIO' }
+    if (-not $C.VerificarOk) { $m += 'verificar.ps1 no esta en verde' }
+    if ("$($C.Dueno)" -cne 'codex') { $m += 'la union automatica es solo para tareas de codex' }
+    if ("$($C.Delicado)" -cne 'no' -or "$($C.DelicadoFicha)" -cne 'no') { $m += 'la tarea es delicada, o la cola y la ficha no dicen ambas "no"' }
+    if (-not "$($C.Revisor)".Trim() -or "$($C.Revisor)".Trim() -ieq "$($C.Dueno)") { $m += 'el revisor del informe falta o es el mismo que el dueno' }
+    if ("$($C.Riesgo)" -cne 'bajo') { $m += "el riesgo es '$($C.Riesgo)', no bajo" }
+    $archivos = @($C.Archivos)
+    if (-not $archivos.Count) { $m += 'el PR no tiene archivos' }
+    foreach ($a in $archivos) { if (Test-ArchivoNoUnible $a @($C.Capas)) { $m += "toca un archivo que no se une solo: $a"; break } }
+    if ([int]$C.LimiteDiff -le 0) { $m += 'la ficha no fija el limite de diff' }
+    elseif ([int]$C.DiffLineas -gt [int]$C.LimiteDiff) { $m += "el diff ($($C.DiffLineas) lineas) pasa el limite de la ficha ($($C.LimiteDiff))" }
+    if (-not (Test-ArchivosEnAlcance $archivos $C.Alcance)) { $m += 'hay archivos fuera del Alcance de la ficha (o la ficha no lo declara)' }
+    if (-not @($C.Capas).Count) { $m += 'no se pudo leer la lista de capas delicadas' }
+    if ($C.Secreto) { $m += 'hay un posible secreto' }
+    if (-not $C.DevelopSano) { $m += 'develop no esta sano' }
+    if ([int]$C.UnidosHoy -ge [int]$C.MaxUnidosDia) { $m += 'tope de uniones del dia' }
+    if ([int]$C.UnidosCorrida -ge [int]$C.MaxUnidosCorrida) { $m += 'tope de uniones de la corrida' }
+    return [pscustomobject]@{ Ok = ($m.Count -eq 0); Motivos = $m }
+}
+
+# Suma de lineas agregadas y quitadas de la salida de "git diff --numstat" (los binarios cuentan como todo el limite).
+function Get-LineasDiff([string[]]$Numstat, [int]$LimiteBinario = 9999) {
+    $total = 0
+    foreach ($l in $Numstat) {
+        if ($l -match '^(\d+)\s+(\d+)\s') { $total += [int]$Matches[1] + [int]$Matches[2] }
+        elseif ($l -match '^-\s+-\s') { $total += $LimiteBinario }
+    }
+    return $total
+}
+
+function Get-LimiteDiffFicha([string]$Ficha) {
+    $v = 0
+    if ([int]::TryParse((Get-CampoFicha $Ficha 'Limite de diff'), [ref]$v)) { return $v }
+    return 0
 }
 
 # --- Latido y reanudacion segura ---
