@@ -102,6 +102,7 @@ function New-FichaTexto($T, [string]$Bloque) {
         "Bloque: $Bloque",
         "Depende de: $depende",
         "Riesgo: $riesgo",
+        "Delicado: $(if ("$($T.delicado)" -ceq 'si') { 'si' } else { 'no' })",
         "Alcance: $($T.alcance)",
         "Objetivo: $($T.objetivo)",
         "Hecho cuando: $($T.hecho)",
