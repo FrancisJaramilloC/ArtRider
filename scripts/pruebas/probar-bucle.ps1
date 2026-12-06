@@ -51,7 +51,7 @@ function New-PasosFalsos([string]$Ruta, $config) {
         param($t)
         $global:bitacora += "revisar:$($t.Id)"
         $c = if ($config.Revision) { $config.Revision[$t.Id] }
-        @{ Codigo = $(if ($null -ne $c) { $c } else { 0 }); Salida = '' }
+        @{ Codigo = $(if ($null -ne $c) { $c } else { 0 }); Salida = [string]$config.SalidaRevision }
     }.GetNewClosure()
     $pasos.Publicar = {
         param($t)
@@ -158,11 +158,38 @@ try {
     Assert-Igual $true (@($global:avisos | Where-Object { $_ -like 'parada|*' }).Count -ge 1) 'limite: avisa con nivel parada'
 
     # --- Dos fallos seguidos paran el bucle
-    $cfg = @{ Ejecutar = @{ a = @{ Codigo = 1; Salida = 'TAREA: FALLO'; Registro = '' }; b = @{ Codigo = 1; Salida = 'TAREA: RECHAZADA'; Registro = '' } } }
+    $cfg = @{ Ejecutar = @{ a = @{ Codigo = 1; Salida = 'TAREA: FALLO'; Registro = '' }; b = @{ Codigo = 1; Salida = 'TAREA x: CON FALLO DE VERIFICACION'; Registro = '' } } }
     $e = Start-Escenario @((Get-Fila 'a'), (Get-Fila 'b'), (Get-Fila 'c')) $cfg
     Assert-Igual 2 $e.Fin.Codigo 'fallos: codigo 2'
     Assert-Igual 2 $e.Fin.Resultados.Count 'fallos: se detiene tras 2'
     Assert-Igual 'pendiente' (Get-EstadoDe $e.Ruta 'c') 'fallos: la tercera queda pendiente'
+
+    # --- Paradas de seguridad: se detienen a la primera, sin tomar la siguiente
+    foreach ($salida in 'TAREA: FUERA DE ALCANCE', 'TAREA: RECHAZADA', 'TAREA: DIFF EXCEDIDO') {
+        $cfg = @{ Ejecutar = @{ a = @{ Codigo = 1; Salida = $salida; Registro = '' } } }
+        $e = Start-Escenario @((Get-Fila 'a'), (Get-Fila 'b')) $cfg
+        Assert-Igual 2 $e.Fin.Codigo "$salida : codigo 2"
+        Assert-Igual 1 $e.Fin.Resultados.Count "$salida : no toma otra"
+        Assert-Igual 'parada' (Get-EstadoDe $e.Ruta 'a') "$salida : la tarea queda parada"
+        Assert-Igual 'pendiente' (Get-EstadoDe $e.Ruta 'b') "$salida : la segunda no arranca"
+        Assert-Igual $false (@($global:bitacora | Where-Object { $_ -like 'ejecutar:b:*' }).Count -gt 0) "$salida : la segunda no se ejecuta"
+        Assert-Igual $true (@($global:avisos | Where-Object { $_ -like 'parada|*' }).Count -ge 2) "$salida : avisa con nivel parada"
+        Assert-Igual $true ($global:avisos[-1] -like 'parada|Bucle codex*') "$salida : el resumen sale con nivel parada"
+    }
+    $e = Start-Escenario @((Get-Fila 'a'), (Get-Fila 'b')) @{ Secreto = @('a') }
+    Assert-Igual 'pendiente' (Get-EstadoDe $e.Ruta 'b') 'secreto en la ficha: no toma la siguiente'
+    Assert-Igual 2 $e.Fin.Codigo 'secreto en la ficha: codigo 2'
+    Assert-Igual 'parada' (Get-EstadoDe $e.Ruta 'a') 'secreto en la ficha: queda parada'
+    Assert-Igual 1 $e.Fin.Resultados.Count 'secreto en la ficha: un solo resultado'
+    $cfg = @{ Revision = @{ a = 2 }; SalidaRevision = 'REVISION: SECRETO en el diff.' }
+    $e = Start-Escenario @((Get-Fila 'a'), (Get-Fila 'b')) $cfg
+    Assert-Igual 2 $e.Fin.Codigo 'secreto en el diff: codigo 2'
+    Assert-Igual 'parada' (Get-EstadoDe $e.Ruta 'a') 'secreto en el diff: parada'
+    Assert-Igual 'pendiente' (Get-EstadoDe $e.Ruta 'b') 'secreto en el diff: no toma la siguiente'
+    Assert-Igual $false ($global:bitacora -contains 'publicar:a') 'secreto en el diff: no se publica'
+    Assert-Igual 'secreto' (Resolve-ResultadoRevision 2 "REVISION: SECRETO en el diff.") 'revision: secreto en el diff'
+    Assert-Igual 'bloquea' (Resolve-ResultadoRevision 2 'REVISION: BLOQUEA | revisor x') 'revision: BLOQUEA normal'
+    Assert-Igual 'bloquea' (Resolve-ResultadoRevision 2) 'revision: BLOQUEA sin salida'
 
     # --- Un fallo y luego exito: sigue
     $cfg = @{ Ejecutar = @{ a = @{ Codigo = 1; Salida = 'TAREA: FALLO'; Registro = '' } } }

@@ -3,10 +3,10 @@
 #       scripts\bucle-codex.ps1 [-MaxTareas 3] [-MaxMinutos 120]
 # Por tarea: tarea-codex.ps1 -> commit por rutas en el worktree -> revisar-rama.ps1 -> (solo si LIMPIO)
 # publicar-rama.ps1 -> cola -> aviso a Discord. Al final, un resumen de maximo 15 lineas.
-# Apagado por defecto: nada lo lanza solo. Se detiene con docs/PARAR, con el limite de uso de Codex,
-# con 2 tareas sin llegar a PR o al agotar -MaxMinutos. Una sola instancia a la vez (candado del equipo).
+# Apagado por defecto: nada lo lanza solo. Se detiene con docs/PARAR, a la primera por limite de uso, tarea
+# rechazada o fuera de alcance o secreto; con 2 fallos normales o al agotar -MaxMinutos. Una sola instancia a la vez.
 # Los pasos corren como procesos hijos: asi sus "exit" y su limpieza de entorno no afectan al bucle.
-# Salida: 0 normal | 1 no pudo arrancar | 2 paro por fallos | 3 paro por limite de uso.
+# Salida: 0 normal | 1 no pudo arrancar | 2 paro por fallos o por parada de seguridad (fuera de alcance, rechazo o secreto) | 3 paro por limite de uso.
 param(
     [ValidateRange(1, 3)][int]$MaxTareas = 3,
     [ValidateRange(5, 600)][int]$MaxMinutos = 120,
