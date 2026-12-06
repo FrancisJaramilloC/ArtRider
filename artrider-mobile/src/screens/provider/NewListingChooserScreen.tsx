@@ -27,7 +27,7 @@ export function NewListingChooserScreen() {
                 </ThemedText>
 
                 <Pressable
-                    onPress={() => router.push('/provider/create-listing' as any)}
+                    onPress={() => router.push('/provider/create-listing' as never)}
                     style={{
                         flexDirection: 'row',
                         alignItems: 'center',
@@ -54,7 +54,7 @@ export function NewListingChooserScreen() {
                 </Pressable>
 
                 <Pressable
-                    onPress={() => router.push('/provider/create-package' as any)}
+                    onPress={() => router.push('/provider/create-package' as never)}
                     style={{
                         flexDirection: 'row',
                         alignItems: 'center',
