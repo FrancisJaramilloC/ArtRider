@@ -86,9 +86,22 @@ function Test-ArchivoNoUnible([string]$Ruta, [string[]]$Capas) {
     # Lo que dirige al propio ciclo (scripts, plan, fichas, cola, propuestas) y la configuracion de compilacion/despliegue nunca se une solo.
     if ($r -match '(?i)^(scripts|\.claude|\.codex|\.github|supabase|art-rider|docs/sql|docs/flujo-automatico|docs/tareas|docs/propuestas)/') { return $true }
     if ($r -match '(?i)^docs/(PLAN|DECISIONES|COLA|COLA\.plantilla|ESTADO|AUTOMATIZACION|PLAN_[^/]+)\.md$') { return $true }
-    if ($r -match '(?i)(^|/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|\.npmrc|CLAUDE\.md|AGENTS\.md|eas\.json|app\.json|app\.config\.[a-z]+|babel\.config\.[a-z]+|metro\.config\.[a-z]+|tsconfig[^/]*\.json)$') { return $true }
+    if ($r -match '(?i)(^|/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|\.npmrc|CLAUDE\.md|AGENTS\.md|eas\.json|app\.json|app\.config\.[a-z]+|babel\.config\.[a-z]+|metro\.config\.[a-z]+|tsconfig[^/]*\.json|eslint[^/]*|\.eslint[^/]*|jest\.config\.[a-z]+|playwright\.config\.[a-z]+|\.gitignore|\.gitattributes|\.editorconfig)$' -or $r -match '(?i)(^|/)(\.husky|patches)/') { return $true }
     if ($r -match '(?i)(^|/)\.env(\.|$)|\.sql$') { return $true }
     return [bool](Test-RutaDelicada $r $Capas)
+}
+
+# Cada archivo del PR debe estar dentro de las rutas de "Alcance" de la ficha (minusculas, sin barra final). Sin alcance legible: no.
+function Test-ArchivosEnAlcance([string[]]$Archivos, $Alcance) {
+    $alc = @($Alcance | Where-Object { $_ })
+    if (-not $alc.Count -or -not @($Archivos).Count) { return $false }
+    foreach ($a in $Archivos) {
+        $r = ($a -replace '\\', '/').ToLowerInvariant().TrimEnd('/')
+        $dentro = $false
+        foreach ($p in $alc) { if ($r -ceq $p -or $r.StartsWith($p + '/')) { $dentro = $true; break } }
+        if (-not $dentro) { return $false }
+    }
+    return $true
 }
 
 # El informe local vale solo si su ultima linea es LIMPIO y su "Commit:" es el SHA exacto que se va a unir.
@@ -116,6 +129,8 @@ function Test-CondicionesUnion($C) {
     foreach ($a in $archivos) { if (Test-ArchivoNoUnible $a @($C.Capas)) { $m += "toca un archivo que no se une solo: $a"; break } }
     if ([int]$C.LimiteDiff -le 0) { $m += 'la ficha no fija el limite de diff' }
     elseif ([int]$C.DiffLineas -gt [int]$C.LimiteDiff) { $m += "el diff ($($C.DiffLineas) lineas) pasa el limite de la ficha ($($C.LimiteDiff))" }
+    if (-not (Test-ArchivosEnAlcance $archivos $C.Alcance)) { $m += 'hay archivos fuera del Alcance de la ficha (o la ficha no lo declara)' }
+    if (-not @($C.Capas).Count) { $m += 'no se pudo leer la lista de capas delicadas' }
     if ($C.Secreto) { $m += 'hay un posible secreto' }
     if (-not $C.DevelopSano) { $m += 'develop no esta sano' }
     if ([int]$C.UnidosHoy -ge [int]$C.MaxUnidosDia) { $m += 'tope de uniones del dia' }

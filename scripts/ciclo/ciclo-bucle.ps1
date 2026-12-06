@@ -77,7 +77,7 @@ function Set-ResultadoTarea($P, $S, $Estado, $Res, [datetime]$Ahora) {
             Register-LimiteUso $Estado $S $dueno $Ahora $Res.Id
         }
         'parada' { Set-Parada $Estado $S "tarea $($Res.Id) rechazada, fuera de alcance o con un posible secreto" "Tarea $($Res.Id): rechazada, fuera de alcance o con un posible secreto. El ciclo se detiene."; return 'parada' }
-        'pr' { $Estado.FallosSeguidos = 0; $Estado.FallosLimiteCodex = 0 }
+        'pr' { $Estado.FallosSeguidos = 0; $Estado.FallosLimiteCodex = 0; $Estado.FallosLimiteClaude = 0 }
         'tiempo' { }
         default {
             $Estado.FallosSeguidos = [int]$Estado.FallosSeguidos + 1

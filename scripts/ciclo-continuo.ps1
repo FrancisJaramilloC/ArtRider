@@ -75,10 +75,12 @@ if (-not $candado) { Write-Output 'CICLO: ya hay otro ciclo en marcha.'; exit 0 
 $candadoBucle = Enter-CandadoInstancia 'bucle-codex'
 if (-not $candadoBucle) { Exit-CandadoInstancia $candado; Write-Output 'CICLO: el bucle de Codex esta en marcha; no se arranca el ciclo.'; exit 0 }
 try {
+    $capasLeidas = @(Get-CapasDelicadas (Join-Path $DirectorioScript 'tarea-codex.ps1'))
+    if (-not $capasLeidas.Count) { Send-AvisoCiclo 'El ciclo no arranca: no se pudo leer la lista de capas delicadas de tarea-codex.ps1.' 'parada'; Write-Output 'CICLO: sin lista de capas delicadas; no se arranca.'; exit 1 }
     $parametros = @{
         RutaEstado = $RutaEstado; RaizFichas = $Repo; Unir = [bool]$Unir; MaxUnidosDia = $MaxUnidosDia; MaxUnidosCorrida = $MaxUnidosCorrida
         MaxFallosSeguidos = $MaxFallosSeguidos; MaxMinutos = $MaxMinutos; MaxTareas = $MaxTareas; EsperaSinTrabajoSeg = ($EsperaSinTrabajoMin * 60)
-        MaxListasRevision = $MaxListasRevision; Capas = @(Get-CapasDelicadas (Join-Path $DirectorioScript 'tarea-codex.ps1'))
+        MaxListasRevision = $MaxListasRevision; Capas = $capasLeidas
     }
     $pasos = @{
         Ahora = { Get-Date }

@@ -45,13 +45,16 @@ Assert-Igual 'True' ((Read-EstadoCiclo $rutaEstado).Parada -match 'ilegible') 'u
 Assert-Igual '' (Read-EstadoCiclo (Join-Path $temporal 'no-existe.json')).Parada 'sin archivo: estado nuevo sin parada'
 
 # Archivos que nunca se unen solos.
-foreach ($ruta in 'scripts/cola.ps1', '.claude/settings.json', '.codex/config.toml', '.github/workflows/x.yml', 'artrider-mobile/package.json', 'artrider-mobile/pnpm-lock.yaml', 'CLAUDE.md', 'docs/DECISIONES.md', 'docs/PLAN.md', 'docs/tareas/x.md', 'docs/propuestas/y.md', 'docs/COLA.md', 'artrider-mobile/eas.json', 'artrider-mobile/app.json', 'artrider-mobile/tsconfig.json', 'artrider-mobile/package-lock.json', '.npmrc', 'artrider-mobile/.env.local', 'supabase/functions/a.ts', 'art-rider/app/page.tsx', 'docs/sql/x.sql', 'artrider-mobile/src/services/catalogService.ts', 'artrider-mobile/.env') {
+foreach ($ruta in 'scripts/cola.ps1', '.claude/settings.json', '.codex/config.toml', '.github/workflows/x.yml', 'artrider-mobile/package.json', 'artrider-mobile/pnpm-lock.yaml', 'CLAUDE.md', 'docs/DECISIONES.md', 'docs/PLAN.md', 'docs/tareas/x.md', 'docs/propuestas/y.md', 'docs/COLA.md', 'artrider-mobile/eas.json', 'artrider-mobile/app.json', 'artrider-mobile/tsconfig.json', 'artrider-mobile/package-lock.json', '.npmrc', 'artrider-mobile/.env.local', 'supabase/functions/a.ts', 'art-rider/app/page.tsx', 'docs/sql/x.sql', 'artrider-mobile/src/services/catalogService.ts', 'artrider-mobile/.env', 'artrider-mobile/eslint.config.js', 'artrider-mobile/eslint-suppressions.json', '.gitignore', '.husky/pre-commit', 'patches/x.patch', 'artrider-mobile/playwright.config.ts') {
     Assert-Igual 'True' (Test-ArchivoNoUnible $ruta $capas) "no se une solo: $ruta"
 }
 foreach ($ruta in 'artrider-mobile/src/screens/chat/ChatScreen.tsx', 'artrider-mobile/tests/visual/publico.spec.ts', 'artrider-mobile/src/config.environment.ts', 'docs/guia.md') {
     Assert-Igual 'False' (Test-ArchivoNoUnible $ruta $capas) "si se puede unir solo: $ruta"
 }
 
+Assert-Igual 'True' (Test-ArchivosEnAlcance @('a/b/c.ts') @('a/b')) 'dentro del alcance'
+Assert-Igual 'False' (Test-ArchivosEnAlcance @('a/bc/c.ts') @('a/b')) 'a/bc no esta dentro de a/b'
+Assert-Igual 'False' (Test-ArchivosEnAlcance @('a/b/c.ts') $null) 'sin alcance: no'
 # Informe LIMPIO ligado al commit exacto.
 $shaA = 'a' * 40; $shaB = 'b' * 40
 $inf = "## Revision`n- nada`nVerificacion: OK`nCommit: $shaA`nRevisor: revisor`nVEREDICTO: LIMPIO`n"
@@ -64,14 +67,14 @@ Assert-Igual 'False' (Test-InformeLimpioDelCommit $inf '') 'sin sha local no val
 # Condiciones de union: todo bien y cada condicion rota por separado.
 function New-Ctx([hashtable]$Cambios = @{}) {
     $c = @{ Unir = $true; Parar = $false; PrCoincide = $true; VeredictoLimpio = $true; VerificarOk = $true; Dueno = 'codex'; Delicado = 'no'; Riesgo = 'bajo'
-        Archivos = @('artrider-mobile/src/screens/chat/ChatScreen.tsx'); DiffLineas = 10; LimiteDiff = 20; Secreto = $false; DevelopSano = $true
+        Archivos = @('artrider-mobile/src/screens/chat/ChatScreen.tsx'); Alcance = @('artrider-mobile/src/screens/chat'); DiffLineas = 10; LimiteDiff = 20; Secreto = $false; DevelopSano = $true
         UnidosHoy = 0; MaxUnidosDia = 6; UnidosCorrida = 0; MaxUnidosCorrida = 3; Capas = $capas }
     foreach ($k in $Cambios.Keys) { $c[$k] = $Cambios[$k] }
     return [pscustomobject]$c
 }
 Assert-Igual 'True' (Test-CondicionesUnion (New-Ctx)).Ok 'todo cumplido: se une'
 $rotas = @{
-    'PR no coincide' = @{ PrCoincide = $false }
+    'PR no coincide' = @{ PrCoincide = $false }; 'fuera de alcance' = @{ Archivos = @('artrider-mobile/src/otro/X.tsx') }; 'sin alcance' = @{ Alcance = @() }; 'sin capas' = @{ Capas = @() }
     'bandera apagada' = @{ Unir = $false }; 'PARAR' = @{ Parar = $true }; 'sin veredicto' = @{ VeredictoLimpio = $false }
     'verificar rojo' = @{ VerificarOk = $false }; 'dueno emilio' = @{ Dueno = 'emilio' }; 'delicada' = @{ Delicado = 'si' }
     'riesgo medio' = @{ Riesgo = 'medio' }; 'sin riesgo' = @{ Riesgo = '' }; 'archivo de scripts' = @{ Archivos = @('scripts/x.ps1') }
@@ -147,7 +150,7 @@ function New-Pasos($W) {
             [pscustomobject]@{ Id = $t.Id; Tipo = $tipo; Estado = $t.Estado; Nota = $nota; Pr = '1' } }.GetNewClosure()
         Retomar = { param($t) $t.Estado = 'en PR'; [pscustomobject]@{ Id = $t.Id; Tipo = 'pr'; Estado = 'en PR'; Nota = ''; Pr = '1' } }.GetNewClosure()
         EvaluarUnion = { param($t) @{ Pr = '7'; Ctx = @{ PrCoincide = $true; VeredictoLimpio = $true; VerificarOk = $true; Dueno = $t.Dueno; Delicado = $t.Delicado; Riesgo = 'bajo'
-            Archivos = @('artrider-mobile/src/x.tsx'); DiffLineas = 5; LimiteDiff = 20; Secreto = $false } } }.GetNewClosure()
+            Archivos = @('artrider-mobile/src/x.tsx'); Alcance = @('artrider-mobile/src'); DiffLineas = 5; LimiteDiff = 20; Secreto = $false } } }.GetNewClosure()
         Unir = { param($t, $info) $W.Unidas += $t.Id; @{ Unido = $true; Motivo = '' } }.GetNewClosure()
         DevelopSano = { $W.Sano }.GetNewClosure()
         HayReversion = { $W.Reversion }.GetNewClosure()
@@ -299,7 +302,7 @@ Assert-Igual 'v1' ($w.Unidas -join ',') '16: la retoma, la revisa y la une'
 # 17. Un PR en cola con un archivo que no se une solo se queda para Emilio.
 $w = New-Mundo @((New-Fila 'n1' 'en PR'))
 $p = New-Pasos $w
-$p.EvaluarUnion = { param($t) @{ Pr = '9'; Ctx = @{ PrCoincide = $true; VeredictoLimpio = $true; VerificarOk = $true; Dueno = 'codex'; Delicado = 'no'; Riesgo = 'bajo'; Archivos = @('scripts/x.ps1'); DiffLineas = 3; LimiteDiff = 20; Secreto = $false } } }
+$p.EvaluarUnion = { param($t) @{ Pr = '9'; Ctx = @{ PrCoincide = $true; VeredictoLimpio = $true; VerificarOk = $true; Dueno = 'codex'; Delicado = 'no'; Riesgo = 'bajo'; Archivos = @('scripts/x.ps1'); Alcance = @('scripts'); DiffLineas = 3; LimiteDiff = 20; Secreto = $false } } }
 $r = Invoke-CicloContinuo (New-Parametros @{ MaxMinutos = 30 }) $p
 Assert-Igual 0 $w.Unidas.Count '17: un archivo de scripts no se une solo'
 Assert-Igual 'en PR' (@($w.Filas)[0]).Estado '17: la fila sigue en PR para Emilio'

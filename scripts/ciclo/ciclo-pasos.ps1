@@ -86,10 +86,11 @@ function Step-EvaluarUnion($Fila) {
     if (Test-Path -LiteralPath $informe) {
         $ctx.VeredictoLimpio = [bool](Test-InformeLimpioDelCommit ([IO.File]::ReadAllText($informe)) $sha)
     }
-    $json = gh pr list --head $Fila.Rama --state open --json number,headRefOid,isCrossRepository 2>$null | ConvertFrom-Json
-    $propio = @($json | Where-Object { -not $_.isCrossRepository -and $sha -and $_.headRefOid -ceq $sha }) | Select-Object -First 1
+    $json = gh pr list --head $Fila.Rama --state open --json number,headRefOid,isCrossRepository,baseRefName 2>$null | ConvertFrom-Json
+    $propio = @($json | Where-Object { -not $_.isCrossRepository -and $_.baseRefName -ceq 'develop' -and $sha -and $_.headRefOid -ceq $sha }) | Select-Object -First 1
     if ($propio) { $pr = "$($propio.number)"; $ctx.PrCoincide = $true }
     $ficha = if (Test-Path -LiteralPath (Get-RutaFicha $Fila)) { [IO.File]::ReadAllText((Get-RutaFicha $Fila)) } else { '' }
+    $ctx.Alcance = @(Get-AlcanceFicha (Get-RutaFicha $Fila))
     $ctx.Riesgo = Get-CampoFicha $ficha 'Riesgo'
     $ctx.LimiteDiff = Get-LimiteDiffFicha $ficha
     if ($pr -and (Test-Path -LiteralPath $wt)) {
@@ -107,7 +108,7 @@ function Step-EvaluarUnion($Fila) {
             if ($e.Codigo -eq 1 -or $e.Codigo -eq 3) { $ctx.VerificarOk = $false }
         }
     }
-    return @{ Pr = $pr; Ctx = $ctx; Informe = $informe; Worktree = $wt }
+    return @{ Pr = $pr; Ctx = $ctx; Informe = $informe; Worktree = $wt; Sha = $sha }
 }
 
 # La unica via de union es unir-pr.ps1; el cerrojo global impide que dos carriles unan a la vez.
@@ -118,6 +119,9 @@ function Step-Unir($Fila, $Info) {
     try {
         try { $tomado = $cerrojo.WaitOne(120000) } catch [Threading.AbandonedMutexException] { $tomado = $true }
         if (-not $tomado) { return @{ Unido = $false; Motivo = 'otro carril esta uniendo' } }
+        # Justo antes de unir se vuelve a comprobar que el PR sigue en el commit evaluado y apunta a develop.
+        $vivo = gh pr view $Info.Pr --json headRefOid,baseRefName,state 2>$null | ConvertFrom-Json
+        if (-not $vivo -or $vivo.state -cne 'OPEN' -or $vivo.baseRefName -cne 'develop' -or $vivo.headRefOid -cne $Info.Sha) { return @{ Unido = $false; Motivo = 'el PR cambio despues de evaluarlo' } }
         $h = Invoke-Hijo 'unir-pr.ps1' @('-Pr', $Info.Pr, '-Informe', $Info.Informe, '-Raiz', $Info.Worktree)
         $motivo = (($h.Salida -split "`r?`n") | Where-Object { $_ -match '^NO SE UNE' } | Select-Object -First 1)
         return @{ Unido = ($h.Codigo -eq 0); Motivo = "$motivo" }
