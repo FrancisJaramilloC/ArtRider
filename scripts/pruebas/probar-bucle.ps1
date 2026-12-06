@@ -172,12 +172,15 @@ try {
         Assert-Igual 1 $e.Fin.Resultados.Count "$salida : no toma otra"
         Assert-Igual 'parada' (Get-EstadoDe $e.Ruta 'a') "$salida : la tarea queda parada"
         Assert-Igual 'pendiente' (Get-EstadoDe $e.Ruta 'b') "$salida : la segunda no arranca"
-        Assert-Igual $false ($global:bitacora -contains 'ejecutar:b:30') "$salida : la segunda no se ejecuta"
+        Assert-Igual $false (@($global:bitacora | Where-Object { $_ -like 'ejecutar:b:*' }).Count -gt 0) "$salida : la segunda no se ejecuta"
         Assert-Igual $true (@($global:avisos | Where-Object { $_ -like 'parada|*' }).Count -ge 2) "$salida : avisa con nivel parada"
+        Assert-Igual $true ($global:avisos[-1] -like 'parada|Bucle codex*') "$salida : el resumen sale con nivel parada"
     }
     $e = Start-Escenario @((Get-Fila 'a'), (Get-Fila 'b')) @{ Secreto = @('a') }
     Assert-Igual 'pendiente' (Get-EstadoDe $e.Ruta 'b') 'secreto en la ficha: no toma la siguiente'
     Assert-Igual 2 $e.Fin.Codigo 'secreto en la ficha: codigo 2'
+    Assert-Igual 'parada' (Get-EstadoDe $e.Ruta 'a') 'secreto en la ficha: queda parada'
+    Assert-Igual 1 $e.Fin.Resultados.Count 'secreto en la ficha: un solo resultado'
     $cfg = @{ Revision = @{ a = 2 }; SalidaRevision = 'REVISION: SECRETO en el diff.' }
     $e = Start-Escenario @((Get-Fila 'a'), (Get-Fila 'b')) $cfg
     Assert-Igual 2 $e.Fin.Codigo 'secreto en el diff: codigo 2'
