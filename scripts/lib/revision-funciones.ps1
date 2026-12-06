@@ -97,7 +97,8 @@ function Read-Veredicto([string]$Texto) {
     $lineas = @("$Texto".Split("`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     # Las vallas solo se quitan si envuelven la respuesta entera (primera y ultima linea): una valla suelta
     # al final, o una cita del diff con un VEREDICTO dentro, no puede dar LIMPIO.
-    if ($lineas.Count -ge 2 -and $lineas[0] -match '^`{3,}[\w-]*$' -and $lineas[-1] -match '^`{3,}$') {
+    $vallas = @($lineas | Where-Object { $_ -match '^`{3,}' }).Count
+    if ($lineas.Count -ge 2 -and $vallas -eq 2 -and $lineas[0] -match '^`{3,}[\w-]*$' -and $lineas[-1] -match '^`{3,}$') {
         $lineas = @($lineas | Select-Object -Skip 1 | Select-Object -First ($lineas.Count - 2))
     }
     if (-not $lineas.Count) { return '' }

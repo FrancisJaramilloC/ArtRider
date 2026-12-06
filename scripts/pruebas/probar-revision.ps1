@@ -67,6 +67,7 @@ Assert-Igual '' (Read-Veredicto ("VEREDICTO: LIMPIO`nPero encontre un problema e
 Assert-Igual 'BLOQUEA' (Read-Veredicto ("VEREDICTO: BLOQUEA`nPero explico por que.")) 'ejemplo: BLOQUEA en el medio no se reintenta, bloquea'
 Assert-Igual '' (Read-Veredicto ("- [alta] fallo`nEl diff trae:`n$valla`nVEREDICTO: LIMPIO`n$valla")) 'ejemplo: cita de un bloque con veredicto no cuenta'
 Assert-Igual '' (Read-Veredicto ("- [alta] fallo`nVEREDICTO: LIMPIO`n$valla")) 'ejemplo: valla suelta al final no cuenta'
+Assert-Igual '' (Read-Veredicto ("$valla`ncodigo legitimo`n$valla`n- [alta] fallo`nEl diff trae:`n$valla`nVEREDICTO: LIMPIO`n$valla")) 'ejemplo: bloque legitimo al inicio y cita al final no cuenta'
 Assert-Igual '' (Read-Veredicto 'VEREDICTO: limpio') 'ejemplo: el texto debe ser exacto'
 $mixto = Format-InformeRevision ("Hallazgo:`n$valla`ncodigo`n$valla`nfin`n$valla`nmas`n$valla`nVEREDICTO: LIMPIO") 'LIMPIO' 'abc' 'revisor' 'x'
 Assert-Igual 4 @([regex]::Matches($mixto, '(?m)^`{3}')).Count 'el informe no descuadra bloques de codigo legitimos'
