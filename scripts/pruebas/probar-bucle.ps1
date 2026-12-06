@@ -224,7 +224,7 @@ try {
     Invoke-BucleTareas -Dueno codex -MaxTareas 3 -MaxMinutos 120 -Pasos $sucio | Out-Null
     $todos = $global:avisos -join "`n"
     Assert-Igual $true ($todos -match 'PR #77') 'los avisos si dicen el numero de PR'
-    Assert-Igual $false ($todos -match '[A-Za-z]:\|/c/Users|\.log|diff --git|sk_live|alguien') 'avisos sin rutas, diffs ni secretos'
+    Assert-Igual $false ($todos -match '[A-Za-z]:\\|/c/Users|\.log|diff --git|sk_live|alguien') 'avisos sin rutas, diffs ni secretos'
 
     # --- Cola real: una tarea ya en curso no se vuelve a tomar
     $e = Start-Escenario @((Get-Fila 'a' 'codex' 'no' 'en curso'), (Get-Fila 'b')) @{}
