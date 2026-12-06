@@ -1,10 +1,12 @@
 # Bucle del ciclo continuo. Solo definiciones; codigo en ASCII. Requiere cola-funciones, revision-funciones, plan-funciones y ciclo-funciones.
 # El bucle no sabe lanzar nada: recibe los pasos ($S) como bloques de codigo, igual que bucle-funciones.ps1. Asi las decisiones
 # (paradas, topes, limites de uso, orden de trabajo) se prueban sin modelos, sin GitHub y sin Discord.
-# $P (parametros): RutaEstado, RaizFichas, MaxFallosSeguidos, MaxMinutos (0 = sin limite),
+# Pendiente (seccion 7 del diseno): latido cada minuto y dar por fallida la tarea si el hueco pasa de 10 min; hoy lo cubre el tiempo
+# maximo de tarea-codex.ps1 y la deteccion de filas huerfanas al reiniciar.
+# $P (parametros): RutaEstado, RaizFichas, PidPropio, MaxFallosSeguidos, MaxMinutos (0 = sin limite),
 #   MaxTareas (0 = sin limite), EsperaSinTrabajoSeg, MaxListasRevision.
 # $S (pasos): Ahora, Dormir, Parar, Activo, Filas, Tomar, Ejecutar, Retomar, Actualizar, Planificar (recibe el estado), Avisar, Consumo, Latido, LeerLatido, ProcesoVivo.
-# Devuelve @{ Codigo; Motivo; Resultados }. Codigo: 0 normal | 2 parada de seguridad | 3 limite de uso al salir.
+# Devuelve @{ Codigo; Motivo; Resultados }. Codigo: 0 normal | 2 parada de seguridad.
 
 function Set-Parada($Estado, $S, [string]$Motivo, [string]$Mensaje) {
     $Estado.Parada = $Motivo
@@ -47,7 +49,6 @@ function Set-ResultadoTarea($P, $S, $Estado, $Res, [datetime]$Ahora) {
             $Estado.FallosSeguidos = 0; $Estado.FallosLimiteCodex = 0; $Estado.FallosLimiteClaude = 0
             try { & $S.Avisar "Tarea $($Res.Id): PR #$($Res.Pr) abierto y revisado LIMPIO. Listo para que Emilio lo una." 'info' | Out-Null } catch { }
         }
-        'tiempo' { }
         default {
             $Estado.FallosSeguidos = [int]$Estado.FallosSeguidos + 1
             if ($Estado.FallosSeguidos -ge $P.MaxFallosSeguidos) {
@@ -77,7 +78,10 @@ function Invoke-CicloContinuo($P, $S) {
     $listaRev = $script:EstadosCola[2]
     $resultados = @(); $saltadas = @(); $retomadas = @(); $tareas = 0; $motivo = ''; $avisoSinTrabajo = $false
     # Reanudacion segura: lo que quedo "en curso" sin un ciclo vivo no se reintenta; queda parado y se avisa.
-    foreach ($h in @(Find-FilasHuerfanas @(& $S.Filas) (& $S.LeerLatido) $inicio $S.ProcesoVivo)) {
+    # El latido que cuenta es el del ciclo ANTERIOR: uno escrito por este mismo proceso no prueba que haya otro ciclo vivo.
+    $latidoPrevio = & $S.LeerLatido
+    if ($latidoPrevio -and [int]$latidoPrevio.Pid -eq [int]$P.PidPropio) { $latidoPrevio = $null }
+    foreach ($h in @(Find-FilasHuerfanas @(& $S.Filas) $latidoPrevio $inicio $S.ProcesoVivo)) {
         & $S.Actualizar $h.Id 'parada' 'quedo en curso sin un ciclo vivo (reinicio o suspension); revisar su worktree' | Out-Null
         try { & $S.Avisar "Tarea $($h.Id) quedo en curso sin un ciclo vivo (reinicio o suspension). Queda parada; revisa su worktree." 'alerta' | Out-Null } catch { }
     }

@@ -17,12 +17,6 @@ function Send-AvisoCiclo([string]$Mensaje, [string]$Nivel) {
     if ($script:Ctx.Simular) { Write-Output $r.Salida.Trim() }
 }
 
-# Detalle de un fallo: solo en el informe local (docs\informes-locales), nunca en docs\COLA.md.
-function Write-DetalleCiclo([string]$Id, [string]$Texto) {
-    $ruta = Join-Path (Split-Path -Parent $script:Ctx.RutaConsumo) 'ciclo-detalle.log'
-    [IO.File]::AppendAllText($ruta, "$((Get-Date).ToString('s')) $Id $Texto`n", (New-Object Text.UTF8Encoding $false))
-}
-
 # Espera sin gastar: trozos de 15 s, y sale antes si aparece PARAR o se apaga el ciclo.
 function Wait-Ciclo([int]$Segundos) {
     $fin = (Get-Date).AddSeconds($Segundos)
@@ -89,6 +83,7 @@ function Step-Planificar($Estado) {
         if (-not @($b.Tareas).Count) { $Estado.BloquesPlanificados = @($Estado.BloquesPlanificados) + $b.Id; continue }
         $extra = if ($c.Simular) { @('-Simular') } else { @() }
         $h = Invoke-Hijo 'planificar.ps1' (@('-Bloque', $b.Id, '-Raiz', $c.Repo, '-Cola', $c.Cola) + $extra)
+        # Codigo 2: el bloque depende de otro sin cerrar. planificar.ps1 no llama a ningun modelo, asi que reintentar es gratis.
         if ($h.Codigo -eq 2) { continue }
         $Estado.BloquesPlanificados = @($Estado.BloquesPlanificados) + $b.Id
         if ($h.Codigo -ne 0) { Send-AvisoCiclo "El planificador no pudo registrar el bloque $($b.Id); se omite hasta que Emilio lo revise." 'alerta'; continue }

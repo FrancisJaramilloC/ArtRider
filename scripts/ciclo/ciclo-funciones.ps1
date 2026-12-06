@@ -8,8 +8,8 @@ $script:MaximoLatidoMin = 10
 function New-EstadoCiclo {
     return [pscustomobject]@{
         Version = 1; ReanudarCodex = ''; ReanudarClaude = ''; FallosLimiteCodex = 0; FallosLimiteClaude = 0
-        FechaUnidos = ''; UnidosHoy = 0; FallosSeguidos = 0; Parada = ''
-        BloquesPlanificados = @(); BloquesAnunciados = @(); UltimoDevelopSano = ''
+        FallosSeguidos = 0; Parada = ''
+        BloquesPlanificados = @(); BloquesAnunciados = @()
     }
 }
 
@@ -44,12 +44,6 @@ function Test-SigueEnLimite([string]$Reanudar, [datetime]$Ahora) {
     $hora = [datetime]::MinValue
     if (-not [datetime]::TryParse($Reanudar, [ref]$hora)) { return $true }
     return ($Ahora -lt $hora)
-}
-
-# El contador del dia (reservado para la union automatica, que no esta en esta version): otro dia, vuelve a cero.
-function Update-ContadorDia($Estado, [datetime]$Ahora) {
-    $hoy = $Ahora.ToString('yyyy-MM-dd')
-    if ($Estado.FechaUnidos -cne $hoy) { $Estado.FechaUnidos = $hoy; $Estado.UnidosHoy = 0 }
 }
 
 # --- Cola: bloques y dependencias ---

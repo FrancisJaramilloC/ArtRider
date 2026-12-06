@@ -70,8 +70,9 @@ if (-not $candado) { Write-Output 'CICLO: ya hay otro ciclo en marcha.'; exit 0 
 $candadoBucle = Enter-CandadoInstancia 'bucle-codex'
 if (-not $candadoBucle) { Exit-CandadoInstancia $candado; Write-Output 'CICLO: el bucle de Codex esta en marcha; no se arranca el ciclo.'; exit 0 }
 try {
+    $latidoPrevio = Read-Latido $RutaLatido
     $parametros = @{
-        RutaEstado = $RutaEstado; RaizFichas = $Repo
+        RutaEstado = $RutaEstado; RaizFichas = $Repo; PidPropio = $PID
         MaxFallosSeguidos = $MaxFallosSeguidos; MaxMinutos = $MaxMinutos; MaxTareas = $MaxTareas; EsperaSinTrabajoSeg = ($EsperaSinTrabajoMin * 60)
         MaxListasRevision = $MaxListasRevision
     }
@@ -86,11 +87,10 @@ try {
         Retomar = { param($f) Step-RetomarRevision $f }
         Actualizar = { param($id, $estado, $notas) Set-TareaCola -Ruta $script:Ctx.Cola -Id $id -Estado $estado -Notas $notas }
         Planificar = { param($e) Step-Planificar $e }
-        Detalle = { param($id, $texto) Write-DetalleCiclo $id $texto }
         Avisar = { param($m, $n) Send-AvisoCiclo $m $n }
         Consumo = { param($t, $r, $fase) Step-RegistrarConsumo $t $r $fase }
         Latido = { param($t, $p) Write-Latido $RutaLatido $PID $t $p (Get-Date) }
-        LeerLatido = { Read-Latido $RutaLatido }
+        LeerLatido = { $latidoPrevio }
         ProcesoVivo = { param($p) [bool](Get-Process -Id $p -ErrorAction SilentlyContinue) }
     }
     Write-Latido $RutaLatido $PID '' 'inicio' (Get-Date)

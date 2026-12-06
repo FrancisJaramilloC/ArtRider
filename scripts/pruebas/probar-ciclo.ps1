@@ -31,10 +31,7 @@ Assert-Igual 'False' (Test-SigueEnLimite $ahora0.AddMinutes(-5).ToString('s') $a
 Assert-Igual 'False' (Test-SigueEnLimite '' $ahora0) 'sin limite'
 Assert-Igual 'True' (Test-SigueEnLimite 'no-es-fecha' $ahora0) 'una fecha ilegible cuenta como limite (no se adivina)'
 
-$st = New-EstadoCiclo; $st.UnidosHoy = 5; $st.FechaUnidos = '2026-12-06'
-Update-ContadorDia $st $ahora0
-Assert-Igual '0|2026-12-07' "$($st.UnidosHoy)|$($st.FechaUnidos)" 'otro dia, el contador vuelve a cero'
-
+$st = New-EstadoCiclo
 $rutaEstado = Join-Path $temporal 'estado.json'
 $st.Parada = 'prueba'; $st.BloquesAnunciados = @('B01', 'B02'); Save-EstadoCiclo $rutaEstado $st
 $leido = Read-EstadoCiclo $rutaEstado
@@ -127,7 +124,7 @@ function New-Pasos($W) {
 }
 function New-Parametros([hashtable]$Cambios = @{}) {
     $p = @{ RutaEstado = (Join-Path $temporal ('est-' + [Guid]::NewGuid().ToString('N') + '.json')); RaizFichas = $temporal
-        MaxFallosSeguidos = 3; MaxMinutos = 600; MaxTareas = 0; EsperaSinTrabajoSeg = 1200; MaxListasRevision = 3 }
+        MaxFallosSeguidos = 3; MaxMinutos = 600; MaxTareas = 0; EsperaSinTrabajoSeg = 1200; MaxListasRevision = 3; PidPropio = 4242 }
     foreach ($k in $Cambios.Keys) { $p[$k] = $Cambios[$k] }
     return $p
 }
@@ -136,6 +133,13 @@ function Get-Avisos($W, [string]$Nivel) { @($W.Avisos | Where-Object { $_ -like 
 # 0. Esta version no tiene vias de union.
 foreach ($nombre in 'Step-Unir', 'Step-EvaluarUnion', 'Test-CondicionesUnion', 'Invoke-IntentoUnion') {
     Assert-Igual 'False' ([bool](Get-Command $nombre -ErrorAction SilentlyContinue)) "0: no existe $nombre"
+}
+# Ni una sola referencia a unir ni a fusionar en el codigo (los comentarios no cuentan) de los scripts del ciclo.
+$codigoCiclo = @(Get-ChildItem (Join-Path $Scripts 'ciclo') -Filter '*.ps1' | ForEach-Object { $_.FullName }) + (Join-Path $Scripts 'ciclo-continuo.ps1')
+foreach ($archivo in $codigoCiclo) {
+    $lineasCodigo = @([IO.File]::ReadAllLines($archivo) | Where-Object { $_ -notmatch '^\s*#' })
+    $hallazgos = @($lineasCodigo | Where-Object { $_ -match '(?i)unir-pr|pr\s+merge|gh\s+pr\s+(merge|close)|merge\s+--squash|push\s+origin' })
+    Assert-Igual 0 $hallazgos.Count "0: sin via de union en $(Split-Path -Leaf $archivo)"
 }
 $pasoUnir = @((New-Pasos (New-Mundo @())).Keys | Where-Object { $_ -match 'Unir' })
 Assert-Igual 0 $pasoUnir.Count '0: los pasos del ciclo no incluyen union'
@@ -187,6 +191,13 @@ $r = Invoke-CicloContinuo (New-Parametros @{ MaxMinutos = 60 }) (New-Pasos $w)
 Assert-Igual 5 $w.Ejecutadas.Count '5: h3 (PR) reinicia la cuenta, asi que h4 y h5 no completan 3 seguidos'
 Assert-Igual 0 $r.Codigo '5: sin parada'
 
+# 5b. Resultados de tiempo agotado seguidos cuentan como fallos y paran el ciclo.
+foreach ($n in 'm1', 'm2', 'm3', 'm4') { New-FichaPrueba $n 'ninguna' }
+$w = New-Mundo @('m1', 'm2', 'm3', 'm4' | ForEach-Object { New-Fila $_ 'pendiente' }) @{ ResultadoPorDefecto = 'tiempo' }
+$r = Invoke-CicloContinuo (New-Parametros) (New-Pasos $w)
+Assert-Igual 3 $w.Ejecutadas.Count '5b: tres tiempos agotados seguidos detienen el ciclo'
+Assert-Igual 2 $r.Codigo '5b: codigo 2'
+
 # 6. Tarea rechazada o con secreto: parada a la primera.
 New-FichaPrueba 'r1' 'ninguna'; New-FichaPrueba 'r2' 'ninguna'
 $w = New-Mundo @((New-Fila 'r1' 'pendiente'), (New-Fila 'r2' 'pendiente')) @{ Resultados = @{ r1 = 'parada' } }
@@ -220,6 +231,20 @@ $w = New-Mundo @((New-Fila 'o1' 'en curso'), (New-Fila 'd1' 'pendiente')) @{ Par
 $r = Invoke-CicloContinuo (New-Parametros) (New-Pasos $w)
 Assert-Igual 'parada' (@($w.Filas | Where-Object { $_.Id -ceq 'o1' }))[0].Estado '10: la fila huerfana queda parada'
 Assert-Igual 1 @(Get-Avisos $w 'alerta' | Where-Object { $_ -match 'o1' }).Count '10: se avisa'
+
+# 10b. Un latido escrito por este mismo proceso no cuenta como ciclo vivo: la fila huerfana se para igual.
+$w = New-Mundo @((New-Fila 'o2' 'en curso')) @{ Parar = $true }
+$p = New-Pasos $w
+$p.LeerLatido = { [pscustomobject]@{ Pid = 4242; Hora = $ahora0.ToString('s'); Tarea = ''; Paso = 'inicio' } }.GetNewClosure()
+$p.ProcesoVivo = { param($x) $true }
+$r = Invoke-CicloContinuo (New-Parametros) $p
+Assert-Igual 'parada' $w.Filas[0].Estado '10b: con el latido propio, la fila huerfana se para'
+$w = New-Mundo @((New-Fila 'o3' 'en curso')) @{ Parar = $true }
+$p = New-Pasos $w
+$p.LeerLatido = { [pscustomobject]@{ Pid = 7777; Hora = $ahora0.ToString('s'); Tarea = ''; Paso = 'espera' } }.GetNewClosure()
+$p.ProcesoVivo = { param($x) $true }
+$r = Invoke-CicloContinuo (New-Parametros) $p
+Assert-Igual 'en curso' $w.Filas[0].Estado '10b: con el latido de otro ciclo vivo y reciente, no se toca'
 
 # 11. Una revision que quedo a medias por un limite de Claude se retoma cuando Claude vuelve, sin repetir la tarea.
 $w = New-Mundo @((New-Fila 'v1' 'pendiente'))
