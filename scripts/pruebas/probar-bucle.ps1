@@ -95,6 +95,11 @@ try {
     Assert-Igual 'feat: tarea t1' (Get-TituloCommit 'feat/t1' 'Objetivo: <una frase concreta>' 't1') 'titulo de plantilla sin rellenar'
     Assert-Igual $false ((Get-TituloCommit 'fix/x' ('Objetivo: ver C:\dev\a y ' + ('sb_' + 'secret_' + 'abcdefgh12345678')) 'x') -match 'C:\\|abcdefgh12345678') 'titulo sin rutas ni secretos'
 
+    $comillas = Get-TituloCommit 'fix/x' ('Objetivo: arreglar "esto" y $(whoami) `a` ' + "'b' ; & | > x") 'x'
+    Assert-Igual $false ($comillas -match '["$`''&|;>()]' -and $comillas -match '["`$''&|;>]') 'el titulo no lleva comillas ni simbolos de shell'
+    Assert-Igual 'fix: arreglar esto y (whoami) a b x' $comillas 'el titulo queda solo con caracteres seguros'
+    Assert-Igual 'fix: tarea x' (Get-TituloCommit 'fix/x' 'Objetivo: "$|' 'x') 'un objetivo sin caracteres seguros usa el id'
+
     # --- Commit por rutas en un repositorio temporal
     $repo = Join-Path $temporal 'repo'
     [IO.Directory]::CreateDirectory($repo) | Out-Null
@@ -115,11 +120,15 @@ try {
     $sha = Invoke-CommitTarea $repo 'fix: prueba'
     Assert-Igual (git -C $repo rev-parse HEAD) $sha 'devuelve el SHA'
     Assert-Igual 'fix: prueba' (git -C $repo log -1 --format=%s) 'mensaje del commit'
+    [IO.File]::WriteAllText((Join-Path $repo 'a.txt'), "tres`n", $utf8)
+    Invoke-CommitTarea $repo 'fix: dice "hola" y ''chau'' -x --amend' | Out-Null
+    Assert-Igual 'fix: dice "hola" y ''chau'' -x --amend' (git -C $repo log -1 --format=%s) 'el mensaje con comillas llega entero (git commit -F)'
+    Assert-Igual 3 ([int](git -C $repo rev-list --count HEAD)) 'el mensaje raro no cambio el numero de commits'
     Assert-Igual 0 @(git -C $repo status --porcelain).Count 'todo quedo commiteado'
     [IO.File]::WriteAllText((Join-Path $repo '.env'), "X=1`n", $utf8)
     $fallo = $false; try { Invoke-CommitTarea $repo 'x' | Out-Null } catch { $fallo = $true }
     Assert-Igual $true $fallo 'no commitea archivos de entorno'
-    Assert-Igual 'fix: prueba' (git -C $repo log -1 --format=%s) 'el commit rechazado no avanzo'
+    Assert-Igual 3 ([int](git -C $repo rev-list --count HEAD)) 'el commit rechazado no avanzo'
 
     # --- Motor: camino feliz
     $e = Start-Escenario @((Get-Fila 'a'), (Get-Fila 'b'), (Get-Fila 'c'), (Get-Fila 'd')) @{} 3
@@ -194,12 +203,28 @@ try {
     $e = Start-Escenario @((Get-Fila 'a'), (Get-Fila 'b')) @{ Ahora = $ahora } 3 120
     Assert-Igual 'pendiente' (Get-EstadoDe $e.Ruta 'b') 'tiempo: no empieza una tarea sin tiempo'
     Assert-Igual 'tiempo maximo de la corrida' $e.Fin.Motivo 'tiempo: motivo'
+    Assert-Igual $listaRevision (Get-EstadoDe $e.Ruta 'a') 'tiempo: sin tiempo para revisar queda lista para revision'
+    Assert-Igual $false ($global:bitacora -contains 'revisar:a') 'tiempo: no empieza a revisar sin tiempo'
+    Assert-Igual 0 $e.Fin.Codigo 'tiempo: no cuenta como fallo'
 
-    # --- Los avisos no llevan rutas ni secretos
-    $todos = ($global:avisos -join "`n")
-    $e = Start-Escenario @((Get-Fila 'a'), (Get-Fila 'b')) @{ Revision = @{ b = 2 } }
+    # --- Una cola que falla al tomar avisa y no deja la corrida en silencio
+    $global:avisos = @(); $global:bitacora = @()
+    $malos = New-PasosFalsos (New-ColaPrueba @((Get-Fila 'a'))) @{}
+    $malos.Tomar = { throw 'cola rota' }
+    $fin = Invoke-BucleTareas -Dueno codex -MaxTareas 3 -MaxMinutos 120 -Pasos $malos
+    Assert-Igual 2 $fin.Codigo 'cola rota: codigo 2'
+    Assert-Igual $true (@($global:avisos | Where-Object { $_ -like 'alerta|*error al leer*' }).Count -eq 1) 'cola rota: avisa con alerta'
+
+    # --- Los avisos no llevan rutas ni secretos, aunque lo que devuelven los pasos si las lleve
+    $global:avisos = @(); $global:bitacora = @()
+    $sucio = New-PasosFalsos (New-ColaPrueba @((Get-Fila 'a'), (Get-Fila 'b'))) @{}
+    $sucio.Ejecutar = { param($t, $m) @{ Codigo = 0; Salida = "TAREA x: LISTA`nC:\Users\alguien\repo\a.ts diff --git a/x b/x`n+const k = 'sk_live_abcdefghijkl1234'"; Registro = 'C:\logs\x.log' } }
+    $sucio.Publicar = { param($t) @{ Codigo = 0; Salida = "C:\Users\alguien\x diff --git a/x b/x`nPR: 77`nPUBLICADA" } }
+    $sucio.Revisar = { param($t) if ($t.Id -ceq 'b') { @{ Codigo = 2; Salida = 'C:\Users\alguien\informe.md' } } else { @{ Codigo = 0; Salida = '' } } }
+    Invoke-BucleTareas -Dueno codex -MaxTareas 3 -MaxMinutos 120 -Pasos $sucio | Out-Null
     $todos = $global:avisos -join "`n"
-    Assert-Igual $false ($todos -match '[A-Za-z]:\\|/c/Users|\.log|diff --git') 'avisos sin rutas ni diffs'
+    Assert-Igual $true ($todos -match 'PR #77') 'los avisos si dicen el numero de PR'
+    Assert-Igual $false ($todos -match '[A-Za-z]:\|/c/Users|\.log|diff --git|sk_live|alguien') 'avisos sin rutas, diffs ni secretos'
 
     # --- Cola real: una tarea ya en curso no se vuelve a tomar
     $e = Start-Escenario @((Get-Fila 'a' 'codex' 'no' 'en curso'), (Get-Fila 'b')) @{}

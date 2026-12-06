@@ -41,10 +41,12 @@ function Get-NumeroPr([string]$Salida) {
 function Get-TituloCommit([string]$Rama, [string]$Ficha, [string]$Id) {
     $tipo = ($Rama -split '/')[0]
     $objetivo = ''
-    if ($Ficha -match '(?m)^\s*Objetivo\s*:\s*(.+?)\s*$') { $objetivo = ConvertTo-TextoPublico $Matches[1] }
+    # Una plantilla sin rellenar (<...>) no sirve de titulo.
+    if ($Ficha -match '(?m)^\s*Objetivo\s*:\s*(.+?)\s*$' -and $Matches[1] -notmatch '<') { $objetivo = ConvertTo-TextoPublico $Matches[1] }
     $objetivo = ($objetivo -replace '[\r\n]+', ' ').Trim()
+    $objetivo = (($objetivo -replace '[^\p{L}\p{N} .,:()_-]', '') -replace '\s{2,}', ' ').Trim()
     if ($objetivo.Length -gt 60) { $objetivo = $objetivo.Substring(0, 60).Trim() }
-    if (-not $objetivo -or $objetivo -match '<') { $objetivo = "tarea $Id" }
+    if (-not $objetivo) { $objetivo = "tarea $Id" }
     return "${tipo}: $objetivo"
 }
 
@@ -66,8 +68,13 @@ function Invoke-CommitTarea([string]$Raiz, [string]$Mensaje) {
     if (@(Find-ArchivoSensible $rutas).Count) { throw 'Hay un archivo de entorno o de llaves en los cambios.' }
     git -C $Raiz add -- @rutas
     if ($LASTEXITCODE -ne 0) { throw 'git add fallo.' }
-    git -C $Raiz commit -q -m $Mensaje
-    if ($LASTEXITCODE -ne 0) { throw 'git commit fallo.' }
+    # El mensaje va en un archivo (-F): asi ningun caracter del texto puede convertirse en argumentos de git.
+    $archivoMensaje = [IO.Path]::GetTempFileName()
+    try {
+        [IO.File]::WriteAllText($archivoMensaje, $Mensaje + "`n", $script:Utf8SinBom)
+        git -C $Raiz commit -q -F $archivoMensaje
+        if ($LASTEXITCODE -ne 0) { throw 'git commit fallo.' }
+    } finally { [IO.File]::Delete($archivoMensaje) }
     $sha = git -C $Raiz rev-parse HEAD
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo leer el commit.' }
     return "$sha"
@@ -87,8 +94,8 @@ function New-PasosCola([string]$Ruta, [string]$RutaParar, [string]$Dueno) {
 }
 
 # Una tarea de punta a punta. Nunca lanza: todo error termina en un estado de la cola, no en "en curso".
-# Tipos de resultado: pr | fallo | bloquea | limite.
-function Invoke-UnaTareaBucle($Tarea, [hashtable]$Pasos, [int]$Minutos) {
+# Tipos de resultado: pr | fallo | bloquea | limite | tiempo (sin tiempo para seguir; no cuenta como fallo).
+function Invoke-UnaTareaBucle($Tarea, [hashtable]$Pasos, [int]$Minutos, [scriptblock]$Restantes = { 999 }) {
     $id = $Tarea.Id
     $listaRevision = $script:EstadosCola[2]
     $r = [pscustomobject]@{ Id = $id; Tipo = 'fallo'; Estado = 'parada'; Nota = ''; Pr = '' }
@@ -112,6 +119,9 @@ function Invoke-UnaTareaBucle($Tarea, [hashtable]$Pasos, [int]$Minutos) {
 
         & $Pasos.Confirmar $Tarea | Out-Null
 
+        if ((& $Restantes) -lt $script:MinutosMinimosTarea) {
+            return (Close-Tarea 'tiempo' $listaRevision 'sin tiempo para revisar' 'alerta' "Tarea ${id}: se acabo el tiempo de la corrida antes de revisar. Queda lista para revision.")
+        }
         $revision = & $Pasos.Revisar $Tarea
         switch (Resolve-ResultadoRevision ([int]$revision.Codigo)) {
             'bloquea' { return (Close-Tarea 'bloquea' 'parada' 'la revision dio BLOQUEA; ver informe local' 'alerta' "Tarea ${id}: la revision dio BLOQUEA. No se publica.") }
@@ -119,6 +129,9 @@ function Invoke-UnaTareaBucle($Tarea, [hashtable]$Pasos, [int]$Minutos) {
             'fallo' { return (Close-Tarea 'fallo' $listaRevision 'la revision fallo; sin publicar' 'alerta' "Tarea ${id}: la revision fallo. Queda lista para revision, sin publicar.") }
         }
 
+        if ((& $Restantes) -lt $script:MinutosMinimosTarea) {
+            return (Close-Tarea 'tiempo' $listaRevision 'sin tiempo para publicar' 'alerta' "Tarea ${id}: se acabo el tiempo de la corrida antes de publicar. Revisada, sin PR.")
+        }
         $publicacion = & $Pasos.Publicar $Tarea
         $pr = Get-NumeroPr ([string]$publicacion.Salida)
         if ([int]$publicacion.Codigo -ne 0 -or -not $pr) {
@@ -155,18 +168,25 @@ function Invoke-BucleTareas {
     $fallos = 0
     $motivo = 'sin mas tareas pendientes'
     $codigo = 0
+    $restantes = { Get-MinutosRestantes $inicio $MaxMinutos (& $ahora) }
+    try {
     for ($n = 0; $n -lt $MaxTareas; $n++) {
         if (& $Pasos.Parar) { $motivo = 'interruptor PARAR'; break }
         $restan = Get-MinutosRestantes $inicio $MaxMinutos (& $ahora)
         if ($restan -lt $script:MinutosMinimosTarea) { $motivo = 'tiempo maximo de la corrida'; break }
         $tarea = & $Pasos.Tomar
         if (-not $tarea) { break }
-        $resultado = Invoke-UnaTareaBucle $tarea $Pasos (Get-MinutosDeTarea $restan)
+        $resultado = Invoke-UnaTareaBucle $tarea $Pasos (Get-MinutosDeTarea $restan) $restantes
         $resultados += $resultado
         if ($resultado.Tipo -eq 'limite') { $motivo = 'limite de uso'; $codigo = 3; break }
+        if ($resultado.Tipo -eq 'tiempo') { $motivo = 'tiempo maximo de la corrida'; break }
         if ($resultado.Tipo -ne 'pr') { $fallos++ }
         if ($fallos -ge $script:MaximoFallos) { $motivo = "$($script:MaximoFallos) fallos"; $codigo = 2; break }
         if ($n -eq $MaxTareas - 1) { $motivo = 'maximo de tareas de la corrida' }
+    }
+    } catch {
+        # Una cola mal formada o bloqueada no debe dejar la corrida nocturna en silencio.
+        $motivo = 'error al leer o tomar de la cola'; $codigo = 2
     }
     $nivel = if ($codigo -eq 3) { 'parada' } elseif ($codigo -eq 2) { 'alerta' } else { 'info' }
     try { & $Pasos.Avisar (New-ResumenBucle $Dueno $resultados $motivo) $nivel | Out-Null } catch { }
