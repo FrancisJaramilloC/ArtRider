@@ -213,3 +213,49 @@ function Enter-CandadoInstancia([Parameter(Mandatory = $true)][string]$Nombre) {
 function Exit-CandadoInstancia($Candado) {
     if ($Candado) { $Candado.ReleaseMutex(); $Candado.Dispose() }
 }
+
+# Agrega una fila al final de la tabla, dentro del candado de la cola. Valida con las mismas reglas de lectura
+# (id nuevo, ficha en docs/tareas, dueno, estado y rama permitidos) y deja intactas las demas lineas.
+function Add-TareaCola {
+    param(
+        [Parameter(Mandatory = $true)][string]$Ruta,
+        [Parameter(Mandatory = $true)][string]$Id,
+        [Parameter(Mandatory = $true)][string]$Tarea,
+        [Parameter(Mandatory = $true)][string]$Dueno,
+        [Parameter(Mandatory = $true)][string]$Delicado,
+        [string]$Estado = 'pendiente',
+        [Parameter(Mandatory = $true)][string]$Rama,
+        [string]$Notas = '',
+        [int]$EsperaSeg = 15
+    )
+    if (@('si', 'no') -cnotcontains $Delicado) { throw "Cola: delicado debe ser 'si' o 'no'." }
+    if (-not $Estado) { $Estado = 'pendiente' }
+    Invoke-ConCandadoCola $Ruta $EsperaSeg {
+        $lineas = (Read-TextoReintento $Ruta).Split("`n")
+        $filas = @(Read-FilasCola $lineas)
+        if (@($filas | Where-Object { $_.Id -ceq $Id }).Count) { throw "Cola: ya existe la tarea '$Id'." }
+        $nueva = [pscustomobject]@{ Id = $Id; Tarea = $Tarea; Dueno = $Dueno; Delicado = $Delicado; Estado = $Estado; Rama = $Rama; Notas = (ConvertTo-CeldaCola $Notas) }
+        $texto = Format-FilaCola $nueva
+        # La fila nueva pasa por el mismo validador que la lectura: una fila rara no entra.
+        [void](@(Read-FilasCola @('| id | tarea | dueno | delicado | estado | rama | notas |', '| --- | --- | --- | --- | --- | --- | --- |', $texto)))
+        if ($filas.Count) { $pos = $filas[$filas.Count - 1].Indice + 1 }
+        else {
+            $cabecera = -1
+            for ($i = 0; $i -lt $lineas.Count; $i++) { if ($lineas[$i].Trim() -match '^\|\s*id\s*\|') { $cabecera = $i; break } }
+            if ($cabecera -lt 0) { throw 'Cola: no se encontro la cabecera de la tabla.' }
+            $pos = $cabecera + 2
+        }
+        $fin = if ($pos -gt 0 -and $lineas[$pos - 1].EndsWith("`r")) { "`r" } else { '' }
+        $lista = New-Object 'System.Collections.Generic.List[string]'
+        $lista.AddRange([string[]]$lineas)
+        $lista.Insert($pos, $texto + $fin)
+        [IO.File]::WriteAllText("$Ruta.tmp", ($lista -join "`n"), $script:Utf8SinBom)
+        for ($intento = 1; ; $intento++) {
+            try { [IO.File]::Replace("$Ruta.tmp", $Ruta, [NullString]::Value); break }
+            catch [System.IO.IOException], [System.UnauthorizedAccessException] {
+                if ($intento -ge 8) { throw }
+                Start-Sleep -Milliseconds (100 * $intento)
+            }
+        }
+    }
+}
