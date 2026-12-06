@@ -29,8 +29,14 @@ function Resolve-ResultadoTarea([int]$Codigo, [string]$Salida, [string]$Registro
 }
 
 # Salida de revisar-rama.ps1: 0 LIMPIO | 2 BLOQUEA | 3 limite de uso | otro fallo.
-function Resolve-ResultadoRevision([int]$Codigo) {
-    switch ($Codigo) { 0 { return 'limpio' } 2 { return 'bloquea' } 3 { return 'limite' } default { return 'fallo' } }
+# Un BLOQUEA por secreto en el diff o en la ficha (revisar-rama.ps1 lo dice en su salida) es 'secreto': para el bucle entero.
+function Resolve-ResultadoRevision([int]$Codigo, [string]$Salida = '') {
+    switch ($Codigo) {
+        0 { return 'limpio' }
+        2 { if ($Salida -match '(?m)^REVISION: SECRETO') { return 'secreto' } else { return 'bloquea' } }
+        3 { return 'limite' }
+        default { return 'fallo' }
+    }
 }
 
 function Get-NumeroPr([string]$Salida) {
@@ -94,7 +100,8 @@ function New-PasosCola([string]$Ruta, [string]$RutaParar, [string]$Dueno, [strin
 }
 
 # Una tarea de punta a punta. Nunca lanza: todo error termina en un estado de la cola, no en "en curso".
-# Tipos de resultado: pr | fallo | bloquea | limite | tiempo (sin tiempo para seguir; no cuenta como fallo).
+# Tipos de resultado: pr | fallo | bloquea | limite | parada | tiempo (sin tiempo para seguir; no cuenta como fallo).
+# 'limite' y 'parada' (fuera de alcance, rechazo, secreto) detienen el bucle entero a la primera; 'fallo' y 'bloquea' cuentan hasta 2.
 function Invoke-UnaTareaBucle($Tarea, [hashtable]$Pasos, [int]$Minutos, [scriptblock]$Restantes = { 999 }) {
     $id = $Tarea.Id
     $listaRevision = $script:EstadosCola[2]
@@ -107,12 +114,12 @@ function Invoke-UnaTareaBucle($Tarea, [hashtable]$Pasos, [int]$Minutos, [scriptb
     }
     try {
         $secretos = @(& $Pasos.Ficha $Tarea)
-        if ($secretos.Count) { return (Close-Tarea 'fallo' 'parada' 'posible secreto en la ficha' 'alerta' "Tarea ${id}: posible secreto en la ficha. Parada.") }
+        if ($secretos.Count) { return (Close-Tarea 'parada' 'parada' 'posible secreto en la ficha' 'parada' "Tarea ${id}: posible secreto en la ficha. El bucle se detiene.") }
 
         $ejecucion = & $Pasos.Ejecutar $Tarea $Minutos
         switch (Resolve-ResultadoTarea ([int]$ejecucion.Codigo) ([string]$ejecucion.Salida) ([string]$ejecucion.Registro)) {
             'limite' { return (Close-Tarea 'limite' 'parada' 'limite de uso de Codex; el worktree sigue ahi' 'parada' "Tarea ${id}: limite de uso de Codex. El bucle se detiene.") }
-            'rechazada' { return (Close-Tarea 'fallo' 'parada' 'tarea-codex la rechazo o salio de alcance' 'alerta' "Tarea ${id}: tarea-codex la rechazo. Parada.") }
+            'rechazada' { return (Close-Tarea 'parada' 'parada' 'tarea-codex la rechazo o salio de alcance' 'parada' "Tarea ${id}: tarea-codex la rechazo o salio de alcance. El bucle se detiene.") }
             'fallo' { return (Close-Tarea 'fallo' 'parada' 'tarea-codex fallo o la verificacion fallo' 'alerta' "Tarea ${id}: fallo la ejecucion o la verificacion. Parada.") }
         }
         & $Pasos.Actualizar $id $listaRevision 'codex termino; falta revisar' | Out-Null
@@ -123,7 +130,8 @@ function Invoke-UnaTareaBucle($Tarea, [hashtable]$Pasos, [int]$Minutos, [scriptb
             return (Close-Tarea 'tiempo' $listaRevision 'sin tiempo para revisar' 'alerta' "Tarea ${id}: se acabo el tiempo de la corrida antes de revisar. Queda lista para revision.")
         }
         $revision = & $Pasos.Revisar $Tarea
-        switch (Resolve-ResultadoRevision ([int]$revision.Codigo)) {
+        switch (Resolve-ResultadoRevision ([int]$revision.Codigo) ([string]$revision.Salida)) {
+            'secreto' { return (Close-Tarea 'parada' 'parada' 'posible secreto en el diff; ver informe local' 'parada' "Tarea ${id}: posible secreto en el diff. El bucle se detiene.") }
             'bloquea' { return (Close-Tarea 'bloquea' 'parada' 'la revision dio BLOQUEA; ver informe local' 'alerta' "Tarea ${id}: la revision dio BLOQUEA. No se publica.") }
             'limite' { return (Close-Tarea 'limite' $listaRevision 'limite de uso de Claude en la revision' 'parada' "Tarea ${id}: limite de uso de Claude en la revision. El bucle se detiene.") }
             'fallo' { return (Close-Tarea 'fallo' $listaRevision 'la revision fallo; sin publicar' 'alerta' "Tarea ${id}: la revision fallo. Queda lista para revision, sin publicar.") }
@@ -168,6 +176,7 @@ function Invoke-BucleTareas {
     $fallos = 0
     $motivo = 'sin mas tareas pendientes'
     $codigo = 0
+    $nivelFin = ''
     $restantes = { Get-MinutosRestantes $inicio $MaxMinutos (& $ahora) }
     try {
     for ($n = 0; $n -lt $MaxTareas; $n++) {
@@ -179,6 +188,7 @@ function Invoke-BucleTareas {
         $resultado = Invoke-UnaTareaBucle $tarea $Pasos (Get-MinutosDeTarea $restan) $restantes
         $resultados += $resultado
         if ($resultado.Tipo -eq 'limite') { $motivo = 'limite de uso'; $codigo = 3; break }
+        if ($resultado.Tipo -eq 'parada') { $motivo = 'parada de seguridad (fuera de alcance, rechazo o secreto)'; $codigo = 2; $nivelFin = 'parada'; break }
         if ($resultado.Tipo -eq 'tiempo') { $motivo = 'tiempo maximo de la corrida'; break }
         if ($resultado.Tipo -ne 'pr') { $fallos++ }
         if ($fallos -ge $script:MaximoFallos) { $motivo = "$($script:MaximoFallos) fallos"; $codigo = 2; break }
@@ -188,7 +198,7 @@ function Invoke-BucleTareas {
         # Una cola mal formada o bloqueada no debe dejar la corrida nocturna en silencio.
         $motivo = 'error al leer o tomar de la cola'; $codigo = 2
     }
-    $nivel = if ($codigo -eq 3) { 'parada' } elseif ($codigo -eq 2) { 'alerta' } else { 'info' }
+    $nivel = if ($codigo -eq 3 -or $nivelFin -eq 'parada') { 'parada' } elseif ($codigo -eq 2) { 'alerta' } else { 'info' }
     try { & $Pasos.Avisar (New-ResumenBucle $Dueno $resultados $motivo) $nivel | Out-Null } catch { }
     return @{ Resultados = $resultados; Motivo = $motivo; Codigo = $codigo }
 }

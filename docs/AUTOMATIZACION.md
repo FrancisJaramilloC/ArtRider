@@ -23,7 +23,7 @@ Opciones: `-MaxTareas` (1 a 3, por defecto 3) y `-MaxMinutos` (5 a 600, por defe
 
 - **Interruptor:** crear el archivo `docs/PARAR` (`New-Item -ItemType File docs\PARAR`). Mientras exista, ningún bucle toma tareas nuevas. Para reanudar, borrarlo.
 - **Corrida en marcha:** cerrar la ventana o pulsar Ctrl+C. Una tarea que quede `en curso` en la cola se corrige a mano (`scripts\cola.ps1 -Accion actualizar -Id <id> -Estado parada`).
-- El bucle también se detiene solo: límite de uso, 2 tareas sin llegar a PR o `-MaxMinutos`. Las filas delicadas nunca se toman; una tarea rechazada o fuera de alcance queda `parada` y cuenta como fallo.
+- El bucle también se detiene solo: a la primera por límite de uso, tarea rechazada o fuera de alcance, o secreto en la ficha o en el diff (la tarea queda `parada`, sale un aviso de nivel parada y no se toma otra); con 2 fallos normales (verificación, revisión BLOQUEA, publicación); o al agotar `-MaxMinutos`. Las filas delicadas nunca se toman.
 - Tras un límite de uso, la tarea queda `parada` y su worktree (en `C:\dev\ArtRider-worktrees\`) y su rama local siguen ahí. Antes de reintentar: revisarlos, quitar el worktree (`git worktree remove`) y la rama local, y volver la fila a `pendiente` con `scripts\cola.ps1 -Accion actualizar -Id <id> -Estado pendiente`.
 
 ## Programarla y desprogramarla
