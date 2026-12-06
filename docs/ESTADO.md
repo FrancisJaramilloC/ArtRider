@@ -3,8 +3,9 @@
 Actualizado: 2026-12-05. Repositorio público: sin secretos ni datos de usuarios.
 
 - **Flujo de agentes:** PR #28 (lanzador de Codex), #30 (`programador` y `revisor-ligero`) y #31 (endurecimiento del lanzador) unidos. Agentes instalados, sin ejecutar todavía (comprobar en `/agents`).
-- **Pendientes del flujo:** primer lanzamiento real de Codex; comentario antiguo sobre alcances en `scripts/tarea-codex.ps1`; hallazgos menores de la revisión del #28; usar `origin/develop` en los revisores; tildes y formato de «Subagentes» y «Modelo» en `CLAUDE.md`; registrar como decisión el agente `programador` y la elección de modelo.
-- **Lanzador de Codex:** corregida la lectura del HEAD base en Windows PowerShell 5.1 (`fix/tarea-codex-head-base`). Sin prueba automática para `scripts/`. Falta que Emilio lance `mintouch-collapsible`.
+- **Pendientes del flujo:** ~~primer lanzamiento real de Codex~~ (hecho: `tarea-codex.ps1` ya se ejecutó de verdad; `mintouch-collapsible` unida en el PR #35); `unir-pr.ps1` necesita `-Raiz` con `powershell -File` en PowerShell 5.1; comentario antiguo sobre alcances en `scripts/tarea-codex.ps1`; hallazgos menores de la revisión del #28; usar `origin/develop` en los revisores; tildes y formato de «Subagentes» y «Modelo» en `CLAUDE.md`; registrar como decisión el agente `programador` y la elección de modelo.
+- **Bug de PowerShell 5.1 (PR #34, corregido):** `Select-Object -First 1` sobre `git rev-parse` dejaba `$LASTEXITCODE` en -1 y el lanzador paraba al leer el HEAD base. Sin prueba automática para `scripts/`.
+- **Notion:** sin actualizar para los PR #34 y #35 (el espacio agotó los bloques gratuitos).
 - **Hecho y unido:** 0.1 flujo automático (PR #22, incluye el contenido de los PR #20 y #21). Configuración final aplicada (165 pruebas de candados) y tareas diarias creadas y probadas.
 - **0.2 parcial:** pruebas de lógica pura hechas; faltan las de RLS (A4).
 - **1.0:** el respaldo antes de cada cambio ya está en `aplicar-sql.ps1` (esquemas `public` y `auth`) y `desplegar-funcion.ps1`. Sin probar contra el servidor real (A3). No cubre Storage ni hace volcados periódicos. Proyecto de desarrollo aparte: sin decidir (A6).
@@ -16,6 +17,15 @@ Actualizado: 2026-12-05. Repositorio público: sin secretos ni datos de usuarios
 - **Siguiente paso:** sesión nueva. 1.3 necesita decidir qué pasa con la web al apagar las llaves legacy y pruebas en iPhone; mientras tanto se puede avanzar el nivel 2.
 
 ## Pendientes de Emilio
+
+### A11. Borrar la carpeta sobrante del worktree `fix-mintouch-collapsible`
+Git ya lo dio de baja; quedó solo `artrider-mobile\node_modules` y el candado de seguridad no deja a Claude borrarla.
+Dónde: terminal de PowerShell 7.
+```powershell
+Remove-Item -LiteralPath 'C:\dev\ArtRider-worktrees\fix-mintouch-collapsible' -Recurse -Force
+Test-Path 'C:\dev\ArtRider-worktrees\fix-mintouch-collapsible'
+```
+Esperado y qué pegar: `False`. Revertir: no hace falta (son dependencias que se reinstalan).
 
 ### A2. Discord (opcional)
 Los mensajes directos funcionan. Para dar órdenes en `#artrider-avisos` falta añadir el canal a la lista permitida.
