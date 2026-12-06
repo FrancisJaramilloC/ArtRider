@@ -17,6 +17,12 @@ function Send-AvisoCiclo([string]$Mensaje, [string]$Nivel) {
     if ($script:Ctx.Simular) { Write-Output $r.Salida.Trim() }
 }
 
+# Detalle de un fallo: solo en el informe local (docs\informes-locales), nunca en docs\COLA.md.
+function Write-DetalleCiclo([string]$Id, [string]$Texto) {
+    $ruta = Join-Path (Split-Path -Parent $script:Ctx.RutaConsumo) 'ciclo-detalle.log'
+    [IO.File]::AppendAllText($ruta, "$((Get-Date).ToString('s')) $Id $Texto`n", (New-Object Text.UTF8Encoding $false))
+}
+
 # Espera sin gastar: trozos de 15 s, y sale antes si aparece PARAR o se apaga el ciclo.
 function Wait-Ciclo([int]$Segundos) {
     $fin = (Get-Date).AddSeconds($Segundos)
@@ -78,6 +84,9 @@ function Step-RetomarRevision($Fila) {
 function Step-VerificarConDevelop([string]$Wt) {
     $c = $script:Ctx
     $ok = $false
+    # Nada se toca si el worktree de la tarea tiene cambios: ni merge, ni abort, ni reset.
+    $sucio = @(git -C $Wt status --porcelain 2>&1 | Where-Object { "$_".Trim() })
+    if ($LASTEXITCODE -ne 0 -or $sucio.Count) { return $false }
     git -C $Wt merge --no-commit --no-ff origin/develop 2>&1 | Out-Null
     $fusion = ($LASTEXITCODE -eq 0)
     try {
@@ -87,7 +96,7 @@ function Step-VerificarConDevelop([string]$Wt) {
         }
     } finally {
         git -C $Wt merge --abort 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { git -C $Wt reset --hard HEAD 2>&1 | Out-Null }
+        if ($LASTEXITCODE -ne 0) { git -C $Wt reset --merge 2>&1 | Out-Null }
     }
     return $ok
 }
@@ -96,13 +105,15 @@ function Step-VerificarConDevelop([string]$Wt) {
 function Step-EvaluarUnion($Fila) {
     $c = $script:Ctx
     $wt = Get-RamaWorktree $Fila
-    $ctx = @{ PrCoincide = $false; VeredictoLimpio = $false; VerificarOk = $false; Dueno = $Fila.Dueno; Delicado = $Fila.Delicado; Riesgo = ''; Archivos = @(); DiffLineas = 0; LimiteDiff = 0; Secreto = $true }
+    $ctx = @{ PrCoincide = $false; VeredictoLimpio = $false; VerificarOk = $false; Dueno = $Fila.Dueno; Delicado = $Fila.Delicado; DelicadoFicha = ''; Revisor = ''; Riesgo = ''; Archivos = @(); DiffLineas = 0; LimiteDiff = 0; Secreto = $true }
     $pr = ''
     $informe = Get-RutaInforme $c.Repo $Fila.Rama
     # El PR y el informe se ligan al commit EXACTO del worktree: un PR ajeno con el mismo nombre de rama, un fork o un informe viejo no valen.
     $sha = if (Test-Path -LiteralPath $wt) { "$(git -C $wt rev-parse HEAD 2>$null)".Trim() } else { '' }
     if (Test-Path -LiteralPath $informe) {
-        $ctx.VeredictoLimpio = [bool](Test-InformeLimpioDelCommit ([IO.File]::ReadAllText($informe)) $sha)
+        $textoInforme = [IO.File]::ReadAllText($informe)
+        $ctx.VeredictoLimpio = [bool](Test-InformeLimpioDelCommit $textoInforme $sha)
+        $ctx.Revisor = Get-RevisorInforme $textoInforme
     }
     $json = gh pr list --head $Fila.Rama --state open --json number,headRefOid,isCrossRepository,baseRefName 2>$null | ConvertFrom-Json
     $propio = Select-PrPropio $json $sha
@@ -110,6 +121,7 @@ function Step-EvaluarUnion($Fila) {
     $ficha = if (Test-Path -LiteralPath (Get-RutaFicha $Fila)) { [IO.File]::ReadAllText((Get-RutaFicha $Fila)) } else { '' }
     $ctx.Alcance = @(Get-AlcanceFicha (Get-RutaFicha $Fila))
     $ctx.Riesgo = Get-CampoFicha $ficha 'Riesgo'
+    $ctx.DelicadoFicha = (Get-CampoFicha $ficha 'Delicado').ToLowerInvariant()
     $ctx.LimiteDiff = Get-LimiteDiffFicha $ficha
     if ($pr -and (Test-Path -LiteralPath $wt)) {
         git -C $wt fetch --quiet origin develop 2>&1 | Out-Null
@@ -138,10 +150,10 @@ function Step-Unir($Fila, $Info) {
         if (-not $tomado) { return @{ Unido = $false; Motivo = 'otro carril esta uniendo' } }
         # Justo antes de unir se vuelve a comprobar que el PR sigue en el commit evaluado y apunta a develop.
         $vivo = gh pr view $Info.Pr --json headRefOid,baseRefName,state 2>$null | ConvertFrom-Json
-        if (-not $vivo -or $vivo.state -cne 'OPEN' -or $vivo.baseRefName -cne 'develop' -or $vivo.headRefOid -cne $Info.Sha) { return @{ Unido = $false; Motivo = 'el PR cambio despues de evaluarlo' } }
         # unir-pr.ps1 exige que HEAD del worktree sea la cabeza del PR y une con --match-head-commit: aqui se exige ademas que sea el SHA evaluado.
         $headLocal = "$(git -C $Info.Worktree rev-parse HEAD 2>$null)".Trim()
-        if (-not $Info.Sha -or $headLocal -cne $Info.Sha) { return @{ Unido = $false; Motivo = 'el worktree ya no esta en el commit evaluado' } }
+        $cambio = Get-MotivoPrCambiado $vivo "$($Info.Sha)" $headLocal
+        if ($cambio) { return @{ Unido = $false; Motivo = $cambio } }
         $h = Invoke-Hijo 'unir-pr.ps1' @('-Pr', $Info.Pr, '-Informe', $Info.Informe, '-Raiz', $Info.Worktree)
         $motivo = (($h.Salida -split "`r?`n") | Where-Object { $_ -match '^NO SE UNE' } | Select-Object -First 1)
         return @{ Unido = ($h.Codigo -eq 0); Motivo = "$motivo" }

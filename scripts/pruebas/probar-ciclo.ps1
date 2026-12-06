@@ -9,6 +9,7 @@ $Scripts = Split-Path -Parent $DirectorioScript
 . (Join-Path $Scripts 'ciclo\plan-funciones.ps1')
 . (Join-Path $Scripts 'ciclo\ciclo-funciones.ps1')
 . (Join-Path $Scripts 'ciclo\ciclo-bucle.ps1')
+. (Join-Path $Scripts 'lib\bucle-funciones.ps1')
 $capas = @(Get-CapasDelicadas (Join-Path $Scripts 'tarea-codex.ps1'))
 
 $script:fallos = 0
@@ -84,7 +85,7 @@ Assert-Igual 'False' (Test-InformeLimpioDelCommit $inf '') 'sin sha local no val
 
 # Condiciones de union: todo bien y cada condicion rota por separado.
 function New-Ctx([hashtable]$Cambios = @{}) {
-    $c = @{ Unir = $true; Parar = $false; PrCoincide = $true; VeredictoLimpio = $true; VerificarOk = $true; Dueno = 'codex'; Delicado = 'no'; Riesgo = 'bajo'
+    $c = @{ Unir = $true; Parar = $false; PrCoincide = $true; VeredictoLimpio = $true; VerificarOk = $true; Dueno = 'codex'; Delicado = 'no'; DelicadoFicha = 'no'; Revisor = 'revisor'; Riesgo = 'bajo'
         Archivos = @('artrider-mobile/src/screens/chat/ChatScreen.tsx'); Alcance = @('artrider-mobile/src/screens/chat'); DiffLineas = 10; LimiteDiff = 20; Secreto = $false; DevelopSano = $true
         UnidosHoy = 0; MaxUnidosDia = 6; UnidosCorrida = 0; MaxUnidosCorrida = 3; Capas = $capas }
     foreach ($k in $Cambios.Keys) { $c[$k] = $Cambios[$k] }
@@ -94,7 +95,7 @@ Assert-Igual 'True' (Test-CondicionesUnion (New-Ctx)).Ok 'todo cumplido: se une'
 $rotas = @{
     'PR no coincide' = @{ PrCoincide = $false }; 'fuera de alcance' = @{ Archivos = @('artrider-mobile/src/otro/X.tsx') }; 'sin alcance' = @{ Alcance = @() }; 'sin capas' = @{ Capas = @() }
     'bandera apagada' = @{ Unir = $false }; 'PARAR' = @{ Parar = $true }; 'sin veredicto' = @{ VeredictoLimpio = $false }
-    'verificar rojo' = @{ VerificarOk = $false }; 'dueno emilio' = @{ Dueno = 'emilio' }; 'delicada' = @{ Delicado = 'si' }
+    'verificar rojo' = @{ VerificarOk = $false }; 'dueno emilio' = @{ Dueno = 'emilio' }; 'dueno claude' = @{ Dueno = 'claude' }; 'ficha delicada' = @{ DelicadoFicha = 'si' }; 'ficha sin campo' = @{ DelicadoFicha = '' }; 'sin revisor' = @{ Revisor = '' }; 'revisor igual al dueno' = @{ Revisor = 'codex' }; 'delicada' = @{ Delicado = 'si' }
     'riesgo medio' = @{ Riesgo = 'medio' }; 'sin riesgo' = @{ Riesgo = '' }; 'archivo de scripts' = @{ Archivos = @('scripts/x.ps1') }
     'sin archivos' = @{ Archivos = @() }; 'diff excedido' = @{ DiffLineas = 21 }; 'sin limite en la ficha' = @{ LimiteDiff = 0 }
     'secreto' = @{ Secreto = $true }; 'develop rojo' = @{ DevelopSano = $false }; 'tope del dia' = @{ UnidosHoy = 6 }; 'tope de la corrida' = @{ UnidosCorrida = 3 }
@@ -167,7 +168,7 @@ function New-Pasos($W) {
             elseif ($tipo -ceq 'pr') { $t.Estado = 'en PR' } elseif ($tipo -ceq 'limite') { $t.Estado = 'parada' } else { $t.Estado = 'parada' }
             [pscustomobject]@{ Id = $t.Id; Tipo = $tipo; Estado = $t.Estado; Nota = $nota; Pr = '1' } }.GetNewClosure()
         Retomar = { param($t) $t.Estado = 'en PR'; [pscustomobject]@{ Id = $t.Id; Tipo = 'pr'; Estado = 'en PR'; Nota = ''; Pr = '1' } }.GetNewClosure()
-        EvaluarUnion = { param($t) @{ Pr = '7'; Ctx = @{ PrCoincide = $true; VeredictoLimpio = $true; VerificarOk = $true; Dueno = $t.Dueno; Delicado = $t.Delicado; Riesgo = 'bajo'
+        EvaluarUnion = { param($t) @{ Pr = '7'; Ctx = @{ PrCoincide = $true; DelicadoFicha = 'no'; Revisor = 'revisor'; VeredictoLimpio = $true; VerificarOk = $true; Dueno = $t.Dueno; Delicado = $t.Delicado; Riesgo = 'bajo'
             Archivos = @('artrider-mobile/src/x.tsx'); Alcance = @('artrider-mobile/src'); DiffLineas = 5; LimiteDiff = 20; Secreto = $false } } }.GetNewClosure()
         Unir = { param($t, $info) $W.Unidas += $t.Id; @{ Unido = $true; Motivo = '' } }.GetNewClosure()
         DevelopSano = { $W.Sano }.GetNewClosure()
@@ -320,10 +321,123 @@ Assert-Igual 'v1' ($w.Unidas -join ',') '16: la retoma, la revisa y la une'
 # 17. Un PR en cola con un archivo que no se une solo se queda para Emilio.
 $w = New-Mundo @((New-Fila 'n1' 'en PR'))
 $p = New-Pasos $w
-$p.EvaluarUnion = { param($t) @{ Pr = '9'; Ctx = @{ PrCoincide = $true; VeredictoLimpio = $true; VerificarOk = $true; Dueno = 'codex'; Delicado = 'no'; Riesgo = 'bajo'; Archivos = @('scripts/x.ps1'); Alcance = @('scripts'); DiffLineas = 3; LimiteDiff = 20; Secreto = $false } } }
+$p.EvaluarUnion = { param($t) @{ Pr = '9'; Ctx = @{ PrCoincide = $true; DelicadoFicha = 'no'; Revisor = 'revisor'; VeredictoLimpio = $true; VerificarOk = $true; Dueno = 'codex'; Delicado = 'no'; Riesgo = 'bajo'; Archivos = @('scripts/x.ps1'); Alcance = @('scripts'); DiffLineas = 3; LimiteDiff = 20; Secreto = $false } } }
 $r = Invoke-CicloContinuo (New-Parametros @{ MaxMinutos = 30 }) $p
 Assert-Igual 0 $w.Unidas.Count '17: un archivo de scripts no se une solo'
 Assert-Igual 'en PR' (@($w.Filas)[0]).Estado '17: la fila sigue en PR para Emilio'
+
+# ---------- Step-EvaluarUnion, Step-VerificarConDevelop y Step-Unir con git, gh y los hijos simulados ----------
+. (Join-Path $Scripts 'ciclo\ciclo-pasos.ps1')
+$script:Respuestas = @()
+$script:Llamadas = @()
+function git { $global:LASTEXITCODE = 0; $l = "$args"; $script:Llamadas += "git $l"; foreach ($r in $script:Respuestas) { if ($r.Tipo -ceq 'git' -and $l -like "*$($r.Patron)*") { $global:LASTEXITCODE = $r.Codigo; return $r.Salida } }; return @() }
+function gh { $global:LASTEXITCODE = 0; $l = "$args"; $script:Llamadas += "gh $l"; foreach ($r in $script:Respuestas) { if ($r.Tipo -ceq 'gh' -and $l -like "*$($r.Patron)*") { $global:LASTEXITCODE = $r.Codigo; return $r.Salida } }; return '' }
+function powershell { $global:LASTEXITCODE = $script:CodigoVerificar; $script:Llamadas += 'powershell verificar'; return @() }
+function Invoke-Hijo([string]$Script, [string[]]$Argumentos) { $script:Llamadas += "hijo $Script"; return @{ Codigo = $script:CodigoHijo; Salida = $script:SalidaHijo } }
+function New-Resp([string]$Tipo, [string]$Patron, [int]$Codigo = 0, $Salida = @()) { [pscustomobject]@{ Tipo = $Tipo; Patron = $Patron; Codigo = $Codigo; Salida = $Salida } }
+
+$shaPaso = 'c' * 40
+$repoPaso = Join-Path $temporal 'repo'; $trabajosPaso = Join-Path $temporal 'trabajos'
+$filaPaso = [pscustomobject]@{ Id = 'z1'; Tarea = 'docs/tareas/z1.md'; Dueno = 'codex'; Delicado = 'no'; Estado = 'en PR'; Rama = 'chore/z1'; Notas = ''; Indice = 0 }
+New-Item -ItemType Directory -Force (Join-Path $repoPaso 'docs\tareas'), (Join-Path $repoPaso 'docs\informes-locales'), (Join-Path $trabajosPaso 'chore-z1') | Out-Null
+$script:Ctx = @{ Repo = $repoPaso; Scripts = $Scripts; Trabajos = $trabajosPaso; ConEmulador = $false; RutaConsumo = (Join-Path $repoPaso 'docs\informes-locales\consumo.csv') }
+function Set-FichaPaso([string]$Delicado = 'no') {
+    [IO.File]::WriteAllText((Join-Path $repoPaso 'docs\tareas\z1.md'), "# Tarea z1`nImplementador: codex`nRiesgo: bajo`nDelicado: $Delicado`nAlcance: artrider-mobile/src/screens/chat`nLimite de diff: 20`n", $script:Utf8SinBom)
+}
+function Set-InformePaso([string]$Sha, [string]$Revisor = 'revisor') {
+    [IO.File]::WriteAllText((Get-RutaInforme $repoPaso 'chore/z1'), "## Revision`nVerificacion: OK`nCommit: $Sha`nRevisor: $Revisor`nVEREDICTO: LIMPIO`n", $script:Utf8SinBom)
+}
+function Set-RespuestasPaso([string]$PrSha = $shaPaso, [int]$CodigoFetch = 0, [string]$Sucio = '') {
+    $script:Llamadas = @()
+    $json = "[{`"number`":7,`"headRefOid`":`"$PrSha`",`"isCrossRepository`":false,`"baseRefName`":`"develop`"}]"
+    $script:Respuestas = @(
+        (New-Resp 'git' 'rev-parse HEAD' 0 $shaPaso), (New-Resp 'gh' 'pr list' 0 $json), (New-Resp 'git' 'fetch' $CodigoFetch),
+        (New-Resp 'git' 'name-only' 0 @('artrider-mobile/src/screens/chat/ChatScreen.tsx')), (New-Resp 'git' 'numstat' 0 @("3`t2`tartrider-mobile/src/screens/chat/ChatScreen.tsx")),
+        (New-Resp 'git' 'status --porcelain' 0 $(if ($Sucio) { @($Sucio) } else { @() })), (New-Resp 'git' ' diff ' 0 @('+const a = 1;'))
+    )
+    $script:CodigoVerificar = 0
+}
+Set-FichaPaso; Set-InformePaso $shaPaso
+
+# Valores por omisión: sin PR abierto no se evalúa nada y todo queda en el lado seguro.
+Set-RespuestasPaso; $script:Respuestas = @((New-Resp 'git' 'rev-parse HEAD' 0 $shaPaso), (New-Resp 'gh' 'pr list' 0 '[]'))
+$i = Step-EvaluarUnion $filaPaso
+Assert-Igual 'False|True|False|' "$($i.Ctx.PrCoincide)|$($i.Ctx.Secreto)|$($i.Ctx.VerificarOk)|$($i.Pr)" 'EvaluarUnion sin PR: por omision, Secreto verdadero y VerificarOk falso'
+Assert-Igual 'False' (Test-CondicionesUnion ([pscustomobject](@{ Unir = $true; Parar = $false; DevelopSano = $true; UnidosHoy = 0; MaxUnidosDia = 6; UnidosCorrida = 0; MaxUnidosCorrida = 3; Capas = $capas } + $i.Ctx))).Ok 'EvaluarUnion sin PR: no se une'
+
+# El fetch falla: lo mismo, y no se verifica ni se une nada.
+Set-RespuestasPaso -CodigoFetch 1
+$i = Step-EvaluarUnion $filaPaso
+Assert-Igual 'True|False' "$($i.Ctx.Secreto)|$($i.Ctx.VerificarOk)" 'EvaluarUnion con fetch fallido: Secreto verdadero y VerificarOk falso'
+Assert-Igual 0 @($script:Llamadas | Where-Object { $_ -like 'powershell*' }).Count 'EvaluarUnion con fetch fallido: no se ejecuta verificar'
+
+# El PR apunta a otro SHA: no es el evaluado.
+Set-RespuestasPaso -PrSha ('d' * 40)
+$i = Step-EvaluarUnion $filaPaso
+Assert-Igual "False|" "$($i.Ctx.PrCoincide)|$($i.Pr)" 'EvaluarUnion con otro SHA en el PR: no coincide'
+
+# Camino bueno: todo se llena y las condiciones dan Ok.
+Set-RespuestasPaso
+$i = Step-EvaluarUnion $filaPaso
+Assert-Igual '7|True|True|False|revisor|no' "$($i.Pr)|$($i.Ctx.PrCoincide)|$($i.Ctx.VerificarOk)|$($i.Ctx.Secreto)|$($i.Ctx.Revisor)|$($i.Ctx.DelicadoFicha)" 'EvaluarUnion camino bueno'
+$base = @{ Unir = $true; Parar = $false; DevelopSano = $true; UnidosHoy = 0; MaxUnidosDia = 6; UnidosCorrida = 0; MaxUnidosCorrida = 3; Capas = $capas }
+Assert-Igual 'True' (Test-CondicionesUnion ([pscustomobject]($base + $i.Ctx))).Ok 'EvaluarUnion camino bueno: se une'
+Assert-Igual 'True' (@($script:Llamadas | Where-Object { $_ -like '*merge --abort*' }).Count -eq 1) 'la union de prueba siempre se deshace'
+
+# Informe de otro commit, o con el revisor igual al dueño, o ficha que no dice "no": no se une.
+Set-InformePaso ('e' * 40); Set-RespuestasPaso
+$i = Step-EvaluarUnion $filaPaso
+Assert-Igual 'False' $i.Ctx.VeredictoLimpio 'informe de otro commit: no vale'
+Set-InformePaso $shaPaso 'codex'; Set-RespuestasPaso
+$i = Step-EvaluarUnion $filaPaso
+Assert-Igual 'False' (Test-CondicionesUnion ([pscustomobject]($base + $i.Ctx))).Ok 'revisor igual al dueno: no se une'
+Set-InformePaso $shaPaso; Set-FichaPaso 'si'; Set-RespuestasPaso
+$i = Step-EvaluarUnion $filaPaso
+Assert-Igual 'False' (Test-CondicionesUnion ([pscustomobject]($base + $i.Ctx))).Ok 'ficha delicada: no se une'
+[IO.File]::WriteAllText((Join-Path $repoPaso 'docs\tareas\z1.md'), "# Tarea z1`nRiesgo: bajo`nAlcance: artrider-mobile/src/screens/chat`nLimite de diff: 20`n", $script:Utf8SinBom); Set-RespuestasPaso
+$i = Step-EvaluarUnion $filaPaso
+Assert-Igual 'False' (Test-CondicionesUnion ([pscustomobject]($base + $i.Ctx))).Ok 'ficha sin campo Delicado: no se une'
+Set-FichaPaso
+
+# Worktree con cambios: no se verifica y no se toca nada (ni merge, ni abort, ni reset).
+Set-RespuestasPaso -Sucio ' M archivo.ts'
+Assert-Igual 'False' (Step-VerificarConDevelop (Join-Path $trabajosPaso 'chore-z1')) 'worktree sucio: VerificarOk falso'
+Assert-Igual 0 @($script:Llamadas | Where-Object { $_ -like '*merge*' -or $_ -like '*reset*' -or $_ -like 'powershell*' }).Count 'worktree sucio: no hay merge, abort, reset ni verificar'
+# Verificar en rojo sobre la union: falso, y se deshace.
+Set-RespuestasPaso; $script:CodigoVerificar = 1
+Assert-Igual 'False' (Step-VerificarConDevelop (Join-Path $trabajosPaso 'chore-z1')) 'verificar rojo sobre la union: falso'
+# Conflicto al fusionar con develop: falso sin verificar.
+Set-RespuestasPaso; $script:Respuestas = @((New-Resp 'git' 'merge --no-commit' 1)) + $script:Respuestas
+Assert-Igual 'False' (Step-VerificarConDevelop (Join-Path $trabajosPaso 'chore-z1')) 'conflicto con develop: falso'
+Assert-Igual 0 @($script:Llamadas | Where-Object { $_ -like 'powershell*' }).Count 'conflicto: no se ejecuta verificar'
+
+# Step-Unir: solo llama a unir-pr.ps1 si el PR sigue siendo el evaluado, y rechaza si cambia el SHA del PR o del worktree.
+$infoPaso = @{ Pr = '7'; Sha = $shaPaso; Informe = 'x.md'; Worktree = (Join-Path $trabajosPaso 'chore-z1') }
+function Set-VistaPaso([string]$HeadPr, [string]$Estado = 'OPEN', [string]$Base = 'develop', [string]$HeadLocal = $shaPaso) {
+    $script:Llamadas = @(); $script:CodigoHijo = 0; $script:SalidaHijo = 'PR #7 unido a develop con squash.'
+    $script:Respuestas = @((New-Resp 'gh' 'pr view' 0 "{`"headRefOid`":`"$HeadPr`",`"baseRefName`":`"$Base`",`"state`":`"$Estado`"}"), (New-Resp 'git' 'rev-parse HEAD' 0 $HeadLocal))
+}
+Set-VistaPaso $shaPaso
+$u = Step-Unir $filaPaso $infoPaso
+Assert-Igual 'True|1' "$($u.Unido)|$(@($script:Llamadas | Where-Object { $_ -like 'hijo unir-pr*' }).Count)" 'Step-Unir con todo igual: une'
+Set-VistaPaso ('d' * 40)
+$u = Step-Unir $filaPaso $infoPaso
+Assert-Igual 'False|0' "$($u.Unido)|$(@($script:Llamadas | Where-Object { $_ -like 'hijo*' }).Count)" 'Step-Unir: cambio el SHA del PR, no une'
+Set-VistaPaso $shaPaso -HeadLocal ('d' * 40)
+$u = Step-Unir $filaPaso $infoPaso
+Assert-Igual 'False|0' "$($u.Unido)|$(@($script:Llamadas | Where-Object { $_ -like 'hijo*' }).Count)" 'Step-Unir: cambio el SHA del worktree, no une'
+Set-VistaPaso $shaPaso -Base 'main'
+Assert-Igual 'False' (Step-Unir $filaPaso $infoPaso).Unido 'Step-Unir: base distinta de develop, no une'
+Set-VistaPaso $shaPaso -Estado 'MERGED'
+Assert-Igual 'False' (Step-Unir $filaPaso $infoPaso).Unido 'Step-Unir: PR no abierto, no une'
+Set-VistaPaso $shaPaso; $infoSinSha = @{ Pr = '7'; Sha = ''; Informe = 'x.md'; Worktree = $infoPaso.Worktree }
+Assert-Igual 'False' (Step-Unir $filaPaso $infoSinSha).Unido 'Step-Unir sin SHA evaluado, no une'
+Set-VistaPaso $shaPaso; $script:CodigoHijo = 1; $script:SalidaHijo = 'NO SE UNE el PR #7: verificar.ps1 falla.'
+Assert-Igual 'False' (Step-Unir $filaPaso $infoPaso).Unido 'Step-Unir: unir-pr.ps1 se niega, no cuenta como unido'
+
+# Funciones puras nuevas.
+Assert-Igual 'revisor' (Get-RevisorInforme "x`nRevisor: revisor`nVEREDICTO: LIMPIO") 'lee la linea Revisor'
+Assert-Igual '' (Get-RevisorInforme "x`nVEREDICTO: LIMPIO") 'sin linea Revisor: vacio'
 
 Remove-Item -LiteralPath $temporal -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:fallos -eq 0) { Write-Output 'PRUEBAS DEL CICLO: OK'; exit 0 }

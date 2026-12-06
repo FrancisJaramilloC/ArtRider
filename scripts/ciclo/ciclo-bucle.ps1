@@ -51,7 +51,8 @@ function Invoke-IntentoUnion($P, $S, $Estado, $Fila, $Run) {
         }
         $u = & $S.Unir $Fila $info
         if (-not $u.Unido) {
-            & $S.Actualizar $Fila.Id 'en PR' "la union fallo: $($u.Motivo)" | Out-Null
+            & $S.Actualizar $Fila.Id 'en PR' 'union fallida, ver informe local' | Out-Null
+            if ($S.ContainsKey('Detalle')) { try { & $S.Detalle $Fila.Id "la union fallo: $($u.Motivo)" } catch { } }
             return 'fallo'
         }
         $Estado.UnidosHoy = [int]$Estado.UnidosHoy + 1; $Run.Unidos++
@@ -64,7 +65,9 @@ function Invoke-IntentoUnion($P, $S, $Estado, $Fila, $Run) {
         Send-CierresDeBloque $Estado $S @(& $S.Filas)
         return 'unida'
     } catch {
-        try { & $S.Actualizar $Fila.Id 'en PR' "error interno al unir: $($_.Exception.Message)" | Out-Null } catch { }
+        $detalleError = $_.Exception.Message
+        try { & $S.Actualizar $Fila.Id 'en PR' 'union fallida, ver informe local' | Out-Null } catch { }
+        if ($S.ContainsKey('Detalle')) { try { & $S.Detalle $Fila.Id "error interno al unir: $detalleError" } catch { } }
         return 'fallo'
     }
 }
@@ -129,7 +132,7 @@ function Invoke-CicloContinuo($P, $S) {
 
         # A. Una union pendiente (PR ya revisado LIMPIO), de uno en uno.
         $hechoAlgo = $false
-        $candidata = $filas | Where-Object { $_.Estado -ceq 'en PR' -and @('codex', 'claude') -ccontains $_.Dueno -and $saltadas -cnotcontains $_.Id } | Select-Object -First 1
+        $candidata = $filas | Where-Object { $_.Estado -ceq 'en PR' -and $_.Dueno -ceq 'codex' -and $saltadas -cnotcontains $_.Id } | Select-Object -First 1
         if ($candidata) {
             if ($estado.UnidosHoy -lt $P.MaxUnidosDia -and $run.Unidos -lt $P.MaxUnidosCorrida -and $P.Unir) {
                 # develop se revalida antes de unir si la ultima comprobacion tiene mas de 15 minutos (puede romperse por otra via).

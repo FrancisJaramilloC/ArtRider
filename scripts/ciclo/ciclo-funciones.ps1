@@ -104,6 +104,20 @@ function Test-ArchivosEnAlcance([string[]]$Archivos, $Alcance) {
     return $true
 }
 
+# Valor de la linea "Revisor:" del informe local ('' si no esta).
+function Get-RevisorInforme([string]$Texto) {
+    if ($Texto -match '(?m)^Revisor:[ \t]*(\S.*?)[ \t]*$') { return $Matches[1] }
+    return ''
+}
+
+# Motivo por el que un PR ya no vale justo antes de unir ('' si sigue siendo el evaluado): abierto, base develop, misma cabeza y worktree en ese SHA.
+function Get-MotivoPrCambiado($Vivo, [string]$ShaEvaluado, [string]$HeadLocal) {
+    if (-not $ShaEvaluado) { return 'no hay SHA evaluado' }
+    if (-not $Vivo -or "$($Vivo.state)" -cne 'OPEN' -or "$($Vivo.baseRefName)" -cne 'develop' -or "$($Vivo.headRefOid)" -cne $ShaEvaluado) { return 'el PR cambio despues de evaluarlo' }
+    if ($HeadLocal -cne $ShaEvaluado) { return 'el worktree ya no esta en el commit evaluado' }
+    return ''
+}
+
 # Entre los PR abiertos de una rama, el unico valido: del mismo repositorio, base develop y cabeza igual al SHA evaluado.
 function Select-PrPropio($Prs, [string]$Sha) {
     if (-not $Sha) { return $null }
@@ -127,8 +141,9 @@ function Test-CondicionesUnion($C) {
     if ($C.Parar) { $m += 'existe PARAR' }
     if (-not $C.VeredictoLimpio) { $m += 'el revisor no dio VEREDICTO: LIMPIO' }
     if (-not $C.VerificarOk) { $m += 'verificar.ps1 no esta en verde' }
-    if (@('codex', 'claude') -cnotcontains "$($C.Dueno)") { $m += 'el dueno no es codex ni claude' }
-    if ("$($C.Delicado)" -cne 'no') { $m += 'la tarea es delicada' }
+    if ("$($C.Dueno)" -cne 'codex') { $m += 'la union automatica es solo para tareas de codex' }
+    if ("$($C.Delicado)" -cne 'no' -or "$($C.DelicadoFicha)" -cne 'no') { $m += 'la tarea es delicada, o la cola y la ficha no dicen ambas "no"' }
+    if (-not "$($C.Revisor)".Trim() -or "$($C.Revisor)".Trim() -ieq "$($C.Dueno)") { $m += 'el revisor del informe falta o es el mismo que el dueno' }
     if ("$($C.Riesgo)" -cne 'bajo') { $m += "el riesgo es '$($C.Riesgo)', no bajo" }
     $archivos = @($C.Archivos)
     if (-not $archivos.Count) { $m += 'el PR no tiene archivos' }

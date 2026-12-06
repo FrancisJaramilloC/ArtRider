@@ -97,6 +97,7 @@ try {
         HayReversion = { Step-HayReversion }
         Actualizar = { param($id, $estado, $notas) Set-TareaCola -Ruta $script:Ctx.Cola -Id $id -Estado $estado -Notas $notas }
         Planificar = { param($e) Step-Planificar $e }
+        Detalle = { param($id, $texto) Write-DetalleCiclo $id $texto }
         Avisar = { param($m, $n) Send-AvisoCiclo $m $n }
         Consumo = { param($t, $r, $fase) Step-RegistrarConsumo $t $r $fase }
         Latido = { param($t, $p) Write-Latido $RutaLatido $PID $t $p (Get-Date) }
