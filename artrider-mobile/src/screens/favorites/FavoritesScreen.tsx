@@ -19,7 +19,7 @@ const SKELETON_COUNT = 4;
 
 async function loadFavorites(): Promise<ItemCardData[]> {
   const [equipos, paquetes] = await Promise.all([getFavoritosEquipos(), getFavoritosPaquetes()]);
-  const equipoCards: ItemCardData[] = equipos.map((l: any) => ({
+  const equipoCards: ItemCardData[] = equipos.map((l) => ({
     id: l.id,
     title: l.title ?? 'Equipo sin título',
     category: l.category ?? null,
@@ -29,7 +29,7 @@ async function loadFavorites(): Promise<ItemCardData[]> {
     href: `/listing/${l.id}`,
     tipo: 'equipo',
   }));
-  const paqueteCards: ItemCardData[] = paquetes.map((p: any) => ({
+  const paqueteCards: ItemCardData[] = paquetes.map((p) => ({
     id: p.id,
     title: p.title,
     category: null,
