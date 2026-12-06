@@ -43,18 +43,19 @@ Write-Output 'Bandera creada.'
 if ($SinTarea) { exit 0 }
 
 try {
-    if (Get-ScheduledTask -TaskName $NombreBucle -ErrorAction SilentlyContinue) {
-        Disable-ScheduledTask -TaskName $NombreBucle | Out-Null
-        Write-Output "Tarea $NombreBucle desactivada (reversible)."
-    }
     $accion = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argumentos
     $disparador = New-ScheduledTaskTrigger -Daily -At $Hora
     $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
     $ajustes = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes ($MaxMinutos + 60))
     Register-ScheduledTask -TaskName $NombreTarea -Action $accion -Trigger $disparador -Principal $principal -Settings $ajustes -Description 'Ciclo continuo de ArtRider: tareas de Codex hasta PR revisado. No une.' -Force | Out-Null
+    # Primero se registra el ciclo y solo despues se apaga el bucle de las 04:00: si el registro falla, el bucle sigue como estaba.
+    if (Get-ScheduledTask -TaskName $NombreBucle -ErrorAction SilentlyContinue) {
+        Disable-ScheduledTask -TaskName $NombreBucle | Out-Null
+        Write-Output "Tarea $NombreBucle desactivada (reversible)."
+    }
     Write-Output "Tarea $NombreTarea registrada. Comprueba: schtasks /Query /TN `"$NombreTarea`" /V /FO LIST"
 } catch {
-    Write-Output "ACTIVAR: no se pudo programar la tarea ($($_.Exception.Message)). La bandera quedo creada; usa scripts\desactivar-ciclo.ps1 para deshacer."
+    Write-Output "ACTIVAR: no se pudo programar la tarea ($($_.Exception.Message)). La bandera quedo creada; usa scripts\desactivar-ciclo.ps1 -RehabilitarBucle para deshacer y dejar el bucle de las 04:00 como estaba."
     exit 1
 }
 exit 0
