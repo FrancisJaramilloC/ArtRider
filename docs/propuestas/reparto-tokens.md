@@ -23,7 +23,7 @@ Lectura: con diffs de 2 a 5 lineas el costo es casi todo contexto fijo (leer fic
 | Pagos, reembolsos, RLS, SQL, Edge Functions, llaves, auth | Solo Claude (Opus) y Emilio | Nunca Codex; plan critico y reversion antes de programar |
 | Exploracion de carpetas grandes | `explorador` (Haiku) | Barato y solo lectura |
 
-Regla practica para el revisor de las tareas de Codex: ahora todas pasan por Opus. Si el diff es menor de 20 lineas, no toca logica y verificar.ps1 da OK, el `revisor-ligero` basta; Opus queda para lo demas. Esto exige cambiar la decision 17 (Emilio decide; no se cambia en este PR).
+Regla practica para el revisor de las tareas de Codex: ahora todas pasan por Opus. Si el diff es menor de 20 lineas, no toca logica y verificar.ps1 da OK, el `revisor-ligero` basta; Opus queda para lo demas. Esto exige cambiar la decision 19 (que manda lo de Codex a Opus), la linea de CLAUDE.md que la repite y aclarar la 17 (que sigue vigente cuando no hay cupo de Claude). Emilio decide; no se cambia en este PR.
 
 ## Evitar que dos sesiones se pisen
 
