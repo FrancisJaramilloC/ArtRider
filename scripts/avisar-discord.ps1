@@ -7,11 +7,14 @@
 param(
     [string]$Mensaje = '',
     [switch]$Gancho,
-    [ValidateSet('info', 'alerta', 'parada')][string]$Nivel = 'info',
+    [string]$Nivel = 'info',
     [switch]$Simular
 )
 
 $ErrorActionPreference = 'Stop'
+$VerbosePreference = 'SilentlyContinue'
+$DebugPreference = 'SilentlyContinue'
+$ErroresPrevios = $Error.Count
 $MaximoCaracteres = 1900
 
 function Hide-Secret([string]$Texto) {
@@ -22,7 +25,8 @@ function Hide-Secret([string]$Texto) {
         'postgres(ql)?://\S+',
         '[\w.+-]+@[\w-]+\.[\w.-]+',                          # correos
         '\b[A-Fa-f0-9]{32,}\b',
-        '[A-Za-z]:\\[^\s''"]+',                               # rutas absolutas
+        '(?<!\w)[A-Za-z]:[\x5C/][^\s''"]+',                    # rutas absolutas
+        '(?<![\w.:/])/[A-Za-z]/[^\s''"]*',                   # rutas estilo /c/...
         '\\\\[^\s''"]+'                                      # rutas de red
     )
     foreach ($patron in $patrones) { $Texto = $Texto -replace $patron, '[oculto]' }
@@ -33,6 +37,7 @@ try {
     if ($Gancho) { $Mensaje = 'Claude espera tu respuesta en la terminal de ArtRider.' }
     if (-not $Mensaje.Trim()) { exit 0 }
 
+    if (@('info', 'alerta', 'parada') -notcontains $Nivel) { $Nivel = 'info' }
     $marca = @{ info = ''; alerta = 'ALERTA: '; parada = 'PARADA: ' }[$Nivel]
     $texto = Hide-Secret "[ArtRider] $marca$Mensaje"
     if ($texto.Length -gt $MaximoCaracteres) { $texto = $texto.Substring(0, $MaximoCaracteres) + '...' }
@@ -49,10 +54,12 @@ try {
     $cuerpo = @{ content = $texto; allowed_mentions = @{ parse = @() } } | ConvertTo-Json -Depth 4 -Compress
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-RestMethod -Uri $url -Method Post -ContentType 'application/json; charset=utf-8' `
-        -Body ([Text.Encoding]::UTF8.GetBytes($cuerpo)) -TimeoutSec 15 | Out-Null
+        -Body ([Text.Encoding]::UTF8.GetBytes($cuerpo)) -TimeoutSec 15 -Verbose:$false -Debug:$false | Out-Null
     Write-Output 'Aviso enviado.'
 } catch {
     # No se imprime la excepción: podría incluir la URL del webhook.
     Write-Output 'Aviso no enviado (error de red o de Discord).'
+} finally {
+    while ($Error.Count -gt $ErroresPrevios) { $Error.RemoveAt(0) }
 }
 exit 0
