@@ -19,3 +19,9 @@ graphify-out/
 
 resumen.md
 docs/informes-locales/
+
+# Cola de tareas del bucle (solo local) e interruptor de parada
+docs/COLA.md
+docs/COLA.md.lock
+docs/COLA.md.tmp
+docs/PARAR
