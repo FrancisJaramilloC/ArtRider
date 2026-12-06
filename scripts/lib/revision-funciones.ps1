@@ -1,0 +1,111 @@
+# Funciones comunes para revisar y publicar ramas. Solo definiciones; codigo en ASCII (PowerShell 5.1).
+$script:PatronRama = '^(feat|fix|chore|docs|test)/[a-z0-9][a-z0-9._-]*$'
+
+$script:PatronesSecreto = [ordered]@{
+    'token JWT'          = 'eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}'
+    'llave de Supabase'  = '\b(sb_secret|sbp)_[\w-]{12,}'
+    'token de GitHub'    = '\b(ghp|gho|ghs|github_pat)_[\w]{16,}'
+    'llave de API'       = '\b(sk_live_|sk-ant-|sk-proj-)[\w-]{12,}'
+    'llave de AWS'       = '\bAKIA[0-9A-Z]{16}\b'
+    'webhook de Discord' = 'discord(app)?\.com/api/webhooks/\d+/[\w-]+'
+    'conexion con clave' = 'postgres(ql)?://[^\s:/''"]+:[^\s@''"]+@'
+    'llave privada'      = '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+}
+
+# La unica lista de capas delicadas vive en tarea-codex.ps1: se lee de su arbol sintactico, sin copiarla.
+function Get-CapasDelicadas([Parameter(Mandatory = $true)][string]$RutaTareaCodex) {
+    $arbol = [System.Management.Automation.Language.Parser]::ParseFile($RutaTareaCodex, [ref]$null, [ref]$null)
+    $asignacion = $arbol.Find({
+        param($n)
+        $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$CapasDelicadas'
+    }, $true)
+    if (-not $asignacion) { throw 'No se encontro la lista de capas delicadas en tarea-codex.ps1.' }
+    $capas = @($asignacion.Right.FindAll({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true) |
+        ForEach-Object { $_.Value })
+    if ($capas.Count -eq 0) { throw 'La lista de capas delicadas esta vacia.' }
+    return $capas
+}
+
+function Test-RutaDelicada([string]$Ruta, [string[]]$Capas) {
+    $r = ($Ruta -replace '\\', '/').ToLowerInvariant().TrimEnd('/')
+    foreach ($capa in $Capas) {
+        $c = $capa.ToLowerInvariant()
+        if ($r -eq $c -or $r.StartsWith("$c/") -or $c.StartsWith("$r/")) { return $true }
+    }
+    return $false
+}
+
+# Decisiones 17 y 19: el ligero solo ve lo que escribe Claude, chico y fuera de lo delicado.
+function Select-Revisor {
+    param([string[]]$Archivos, [int]$Lineas, [Parameter(Mandatory = $true)][string]$Autor, [string[]]$Capas)
+    if ($Autor -cne 'claude' -or -not $Archivos -or $Lineas -gt 200) { return 'revisor' }
+    $escala = '(?i)^(supabase|\.claude|scripts|art-rider|\.codex|\.github|docs/sql|docs/flujo-automatico)/' +
+        '|(^|/)(CLAUDE|AGENTS)\.md$|^docs/DECISIONES\.md$|(^|/)(package\.json|pnpm-lock\.yaml)$' +
+        '|pago|payment|reembols|refund|kushki|checkout|auth|\brls\b|\.sql$|precio|pricing|earning|llave|secret'
+    foreach ($archivo in $Archivos) {
+        if ($archivo -match $escala -or (Test-RutaDelicada $archivo $Capas)) { return 'revisor' }
+    }
+    return 'revisor-ligero'
+}
+
+# Devuelve los tipos de secreto presentes en las lineas AGREGADAS de un diff (nunca el valor).
+function Find-Secreto([string]$Diff) {
+    $agregado = ($Diff.Split("`n") | Where-Object { $_.StartsWith('+') -and -not $_.StartsWith('+++ ') }) -join "`n"
+    foreach ($nombre in $script:PatronesSecreto.Keys) {
+        if ($agregado -cmatch $script:PatronesSecreto[$nombre]) { $nombre }
+    }
+}
+
+# Archivos de entorno o de llaves: no se publican ni se mandan a un modelo.
+function Find-ArchivoSensible([string[]]$Archivos) {
+    $Archivos | Where-Object { $_ -match '(?i)(^|/)\.env(?!\.(example|template)$)(\.[\w.-]+)?$|\.(pem|p8|p12|pfx|jks|keystore)$' }
+}
+
+# Lo que sale a GitHub o a Discord: sin secretos ni rutas del equipo.
+function ConvertTo-TextoPublico([string]$Texto) {
+    foreach ($patron in $script:PatronesSecreto.Values) { $Texto = $Texto -replace $patron, '[oculto]' }
+    $Texto = $Texto -replace '(?i)(?<![A-Za-z])[A-Z]:[\\/][^\s''"`)\]]+', '[ruta]'
+    $Texto = $Texto -replace '(?i)/[a-z]/Users/[^\s''"`)\]]+', '[ruta]'
+    return $Texto
+}
+
+function Get-Veredicto([string]$Texto) {
+    $lineas = @("$Texto".Split("`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($lineas.Count -and $lineas[-1] -ceq 'VEREDICTO: LIMPIO') { return 'LIMPIO' }
+    return 'BLOQUEA'
+}
+
+# Solo se aplica a salidas de error. El texto real de un limite no se ha podido comprobar todavia.
+function Test-LimiteUso([string]$Texto) {
+    return $Texto -match '(?i)usage limit|rate[ _-]?limit|limit (has been )?reached|hit your .{0,30}limit|quota (exceeded|reached)|too many requests|\b429\b'
+}
+
+function Get-RutaInforme([string]$RaizRepo, [string]$Rama) {
+    return Join-Path $RaizRepo ('docs\informes-locales\' + ($Rama -replace '/', '-') + '.md')
+}
+
+# Comprueba que $Raiz esta en la rama pedida y sin cambios pendientes. Devuelve el SHA o lanza.
+function Get-ShaRama([string]$Raiz, [string]$Rama, [switch]$PermitirCambios) {
+    if ($Rama -cnotmatch $script:PatronRama) { throw 'Rama no permitida: usa feat|fix|chore|docs|test/nombre.' }
+    $actual = git -C $Raiz branch --show-current
+    if ($LASTEXITCODE -ne 0 -or "$actual" -cne $Rama) { throw "La carpeta indicada no esta en la rama $Rama." }
+    $cambios = @(git -C $Raiz status --porcelain --untracked-files=no)
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar git status.' }
+    # Un archivo sin versionar en el codigo haria pasar la verificacion de algo que no esta en el commit.
+    $sueltos = @(git -C $Raiz status --porcelain --untracked-files=all -- art-rider artrider-mobile supabase scripts)
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar git status.' }
+    if (($cambios.Count -or $sueltos.Count) -and -not $PermitirCambios) { throw 'Hay cambios sin commitear.' }
+    $sha = git -C $Raiz rev-parse HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo leer el HEAD.' }
+    return "$sha"
+}
+
+# Git escribe el diff directo a un archivo: asi PowerShell 5.1 no cambia la codificacion.
+function Get-DiffRama([string]$Raiz) {
+    $archivo = [IO.Path]::GetTempFileName()
+    try {
+        git -C $Raiz diff --no-color --no-ext-diff -U40 "--output=$archivo" origin/develop...HEAD -- . ':(exclude)pnpm-lock.yaml' ':(exclude)artrider-mobile/eslint-suppressions.json'
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo generar el diff contra origin/develop.' }
+        return [IO.File]::ReadAllText($archivo)
+    } finally { [IO.File]::Delete($archivo) }
+}

@@ -1,0 +1,85 @@
+# Pruebas de las funciones de revision y publicacion. No llama a modelos ni a GitHub.
+# Uso:  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pruebas\probar-revision.ps1   (y lo mismo con pwsh)
+$ErrorActionPreference = 'Stop'
+$DirectorioScript = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Scripts = Split-Path -Parent $DirectorioScript
+$Raiz = Split-Path -Parent $Scripts
+. (Join-Path $Scripts 'lib\revision-funciones.ps1')
+
+$script:fallos = 0
+function Assert-Igual($Esperado, $Real, [string]$Caso) {
+    if ("$Esperado" -cne "$Real") { $script:fallos++; Write-Output "FALLO: $Caso (esperado '$Esperado', real '$Real')" }
+}
+
+$capas = @(Get-CapasDelicadas (Join-Path $Scripts 'tarea-codex.ps1'))
+Assert-Igual $true ($capas.Count -gt 20) 'lee la lista de capas de tarea-codex.ps1'
+Assert-Igual $true (Test-RutaDelicada 'artrider-mobile/src/services/x.ts' $capas) 'dentro de una capa'
+Assert-Igual $true (Test-RutaDelicada 'artrider-mobile/src' $capas) 'carpeta que contiene capas'
+Assert-Igual $false (Test-RutaDelicada 'artrider-mobile/src/components/ui/Chip.tsx' $capas) 'ruta comun'
+
+$ui = @('artrider-mobile/src/components/ui/Chip.tsx')
+Assert-Igual 'revisor-ligero' (Select-Revisor -Archivos $ui -Lineas 200 -Autor claude -Capas $capas) 'ligero: 200 lineas de interfaz'
+Assert-Igual 'revisor' (Select-Revisor -Archivos $ui -Lineas 201 -Autor claude -Capas $capas) 'mas de 200 lineas'
+Assert-Igual 'revisor' (Select-Revisor -Archivos $ui -Lineas 5 -Autor codex -Capas $capas) 'escrito por Codex'
+Assert-Igual 'revisor' (Select-Revisor -Archivos @() -Lineas 0 -Autor claude -Capas $capas) 'sin archivos'
+foreach ($ruta in 'scripts/x.ps1', 'supabase/functions/a.ts', 'CLAUDE.md', 'artrider-mobile/AGENTS.md', 'docs/DECISIONES.md',
+    'art-rider/app/page.tsx', '.github/a.yml', 'artrider-mobile/package.json', 'pnpm-lock.yaml', 'docs/sql/a.sql',
+    'artrider-mobile/src/utils/pricing.ts', 'artrider-mobile/src/components/PaymentRow.tsx') {
+    Assert-Igual 'revisor' (Select-Revisor -Archivos @($ui + $ruta) -Lineas 5 -Autor claude -Capas $capas) "escala por $ruta"
+}
+
+# Los valores de ejemplo se arman por partes para que este archivo no dispare el propio detector.
+$ejemplos = @(
+    ('sb_' + 'secret_' + 'abcdefgh12345678'),
+    ('ghp' + '_' + 'abcdefghijklmnop1234'),
+    ('https://discord.com/api/' + 'webhooks/123/abc'),
+    ('postgres://usuario:' + 'clave@host:5432/db'),
+    ('-----BEGIN ' + 'PRIVATE KEY-----'),
+    ('eyJ' + 'abcdefghij.abcdefghij.abcdefghij')
+)
+foreach ($ejemplo in $ejemplos) {
+    Assert-Igual $true (@(Find-Secreto "+const x = '$ejemplo'").Count -gt 0) "detecta secreto $($ejemplo.Substring(0, 6))"
+}
+Assert-Igual 0 @(Find-Secreto "-const x = '$($ejemplos[0])'").Count 'ignora lineas borradas'
+Assert-Igual 0 @(Find-Secreto "+const clave = process.env.API_KEY").Count 'no marca nombres de variables'
+
+Assert-Igual 'LIMPIO' (Get-Veredicto "informe`n`nVEREDICTO: LIMPIO`n`n") 'veredicto limpio'
+Assert-Igual 'BLOQUEA' (Get-Veredicto "VEREDICTO: LIMPIO`nuna cosa mas") 'veredicto que no esta al final'
+Assert-Igual 'BLOQUEA' (Get-Veredicto 'veredicto: limpio') 'distingue mayusculas'
+Assert-Igual 'BLOQUEA' (Get-Veredicto '') 'vacio bloquea'
+
+$publico = ConvertTo-TextoPublico "ver C:\dev\ArtRider\a.ts y /c/Users/x/b con $($ejemplos[0])"
+Assert-Igual $false ($publico -match 'C:\\|/c/Users|abcdefgh12345678') 'quita rutas absolutas y secretos'
+
+Assert-Igual $false ((ConvertTo-TextoPublico 'ver /c/Users/x/b') -match '/c/Users') 'quita rutas estilo bash'
+Assert-Igual $true (Test-RutaDelicada 'a/Pagos/x.ts' @('a/Pagos')) 'capa con mayusculas'
+Assert-Igual 2 @(Find-ArchivoSensible @('.env', 'a/.env.local', 'a/.env.example', 'a/b.ts')).Count 'marca archivos de entorno'
+foreach ($llave in ('AKIA' + 'ABCDEFGHIJKLMNOP'), ('sk_live_' + 'abcdefghijkl1234')) {
+    Assert-Igual 1 @(Find-Secreto "+x $llave").Count 'detecta llaves de proveedor'
+}
+
+Assert-Igual $true (Test-LimiteUso 'You have hit your usage limit. Try again later.') 'reconoce limite'
+Assert-Igual $false (Test-LimiteUso 'error de red') 'no confunde otros errores'
+
+# Simulacion de punta a punta: no crea informe ni carpetas.
+$motor = (Get-Process -Id $PID).Path
+$rama = (git -C $Raiz branch --show-current)
+$informe = Join-Path $Raiz ('docs\informes-locales\' + ($rama -replace '/', '-') + '.md')
+$habia = Test-Path -LiteralPath $informe
+$refsAntes = (git -C $Raiz for-each-ref) -join "`n"
+$simulables = if ($rama -cmatch '^(feat|fix|chore|docs|test)/') { 'revisar-rama.ps1', 'publicar-rama.ps1' }
+else { Write-Output 'Aviso: fuera de una rama de trabajo no se prueba la simulacion completa.' }
+foreach ($script in $simulables) {
+    $extra = if ($script -eq 'revisar-rama.ps1') { @('-Autor', 'claude') } else { @() }
+    $salida = & $motor -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts $script) -Rama $rama -Raiz $Raiz -Simular @extra
+    Assert-Igual 0 $LASTEXITCODE "$script -Simular sale bien"
+    Assert-Igual $true (($salida -join ' ') -match 'SIMULACION') "$script anuncia la simulacion"
+}
+Assert-Igual $habia (Test-Path -LiteralPath $informe) 'la simulacion no crea informe'
+Assert-Igual $refsAntes ((git -C $Raiz for-each-ref) -join "`n") 'la simulacion no mueve referencias'
+& $motor -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'publicar-rama.ps1') -Rama develop -Raiz $Raiz -Simular | Out-Null
+Assert-Igual 1 $LASTEXITCODE 'no publica develop'
+
+if ($script:fallos) { Write-Output "FALLOS: $($script:fallos)"; exit 1 }
+Write-Output "OK (PowerShell $($PSVersionTable.PSVersion))"
+exit 0
