@@ -258,7 +258,7 @@ export function ChatScreen() {
                     accessibilityLabel={`Ver ${aboutItem.kind === 'package' ? 'el paquete' : 'el equipo'} ${aboutItem.title ?? ''}`}
                     onPress={() =>
                         router.push(
-                            (aboutItem.kind === 'listing' ? `/listing/${aboutItem.id}` : `/package/${aboutItem.id}`) as any
+                            (aboutItem.kind === 'listing' ? `/listing/${aboutItem.id}` : `/package/${aboutItem.id}`) as never
                         )
                     }
                     style={{
