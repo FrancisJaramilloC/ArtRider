@@ -37,7 +37,7 @@ $trCmd = $tr.Replace('"', '\"')
 Write-Output 'NO SE REGISTRO NADA. Estos son los comandos; ejecutalos tu, en una terminal normal (sin administrador).'
 Write-Output "Antes: crea docs\COLA.md desde docs\COLA.plantilla.md, y haz 2 corridas supervisadas del bucle."
 Write-Output ''
-Write-Output "# 1) Programar (schtasks). Corre cada dia a las $Hora, como tu usuario y solo con la sesion abierta:"
+Write-Output "# 1) Programar (schtasks, SOLO para cmd.exe: el escape \`" de abajo pegado en PowerShell deja barras literales en la tarea; en PowerShell usa la variante 1b). Corre cada dia a las $Hora, como tu usuario y solo con la sesion abierta:"
 Write-Output "schtasks /Create /TN `"$Nombre`" /SC DAILY /ST $Hora /RU `"$env:USERNAME`" /IT /F /TR `"$trCmd`""
 Write-Output ''
 Write-Output '# 1b) Lo mismo con PowerShell (elige una de las dos):'
