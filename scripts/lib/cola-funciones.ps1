@@ -40,7 +40,7 @@ function Read-FilasCola([string[]]$Lineas) {
 }
 
 function Get-Cola([Parameter(Mandatory = $true)][string]$Ruta) {
-    Read-FilasCola ([IO.File]::ReadAllText($Ruta).Split("`n"))
+    Read-FilasCola (Read-TextoReintento $Ruta).Split("`n")
 }
 
 # Primera pendiente del duenio. Solo cuenta como no delicada la celda exactamente "no".
@@ -69,13 +69,31 @@ function Invoke-ConCandadoCola([string]$Ruta, [int]$EsperaSeg, [scriptblock]$Acc
     try { & $Accion } finally { $candado.Dispose() }
 }
 
+# Windows puede negar un instante el acceso a la cola (antivirus, indexador): la lectura reintenta unas veces.
+function Read-TextoReintento([string]$Ruta) {
+    for ($intento = 1; ; $intento++) {
+        try { return [IO.File]::ReadAllText($Ruta) }
+        catch [System.IO.IOException] {
+            if ($intento -ge 8) { throw }
+            Start-Sleep -Milliseconds (100 * $intento)
+        }
+    }
+}
+
 # Reescribe solo la linea de la tarea; el resto del archivo queda igual. Sustitucion atomica.
 function Write-FilaCola([string]$Ruta, $Tarea) {
-    $lineas = [IO.File]::ReadAllText($Ruta).Split("`n")
-    $fin = if ($lineas[$Tarea.Indice].EndsWith("`r")) { "`r" } else { '' }
+    $lineas = (Read-TextoReintento $Ruta).Split("`n")
+    $fin =if ($lineas[$Tarea.Indice].EndsWith("`r")) { "`r" } else { '' }
     $lineas[$Tarea.Indice] = (Format-FilaCola $Tarea) + $fin
     [IO.File]::WriteAllText("$Ruta.tmp", ($lineas -join "`n"), $script:Utf8SinBom)
-    [IO.File]::Replace("$Ruta.tmp", $Ruta, [NullString]::Value)
+    # Windows puede negar un instante el reemplazo (antivirus, indexador): se reintenta unas veces antes de fallar.
+    for ($intento = 1; ; $intento++) {
+        try { [IO.File]::Replace("$Ruta.tmp", $Ruta, [NullString]::Value); return }
+        catch [System.IO.IOException], [System.UnauthorizedAccessException] {
+            if ($intento -ge 8) { throw }
+            Start-Sleep -Milliseconds (100 * $intento)
+        }
+    }
 }
 
 # Alcance de una ficha: las lineas "Alcance:" y "Archivos nuevos permitidos:", en minusculas y con "/".
