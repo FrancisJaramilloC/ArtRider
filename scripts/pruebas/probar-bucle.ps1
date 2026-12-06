@@ -271,6 +271,7 @@ try {
     $salida = & $motor -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'bucle-codex.ps1') -Unir
     Assert-Igual 1 $LASTEXITCODE 'bucle-codex -Unir se detiene'
     Assert-Igual $true (($salida -join ' ') -match 'no une') 'bucle-codex -Unir lo explica'
+    $tareasAntes = & $motor -NoProfile -Command "(Get-ScheduledTask -TaskName 'ArtRider-bucle-codex' -ErrorAction SilentlyContinue | Measure-Object).Count"
     $nocturno = & $motor -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'programar-nocturno.ps1') -Hora 03:15
     Assert-Igual 0 $LASTEXITCODE 'programar-nocturno sale bien'
     $texto = $nocturno -join "`n"
@@ -283,7 +284,7 @@ try {
     & $motor -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'programar-nocturno.ps1') -Hora 2:00 | Out-Null
     Assert-Igual 1 $LASTEXITCODE 'rechaza una hora sin cero inicial'
     $tareas = & $motor -NoProfile -Command "(Get-ScheduledTask -TaskName 'ArtRider-bucle-codex' -ErrorAction SilentlyContinue | Measure-Object).Count"
-    Assert-Igual 0 $tareas 'no se registro ninguna tarea programada'
+    Assert-Igual $tareasAntes $tareas 'programar-nocturno no registra ni cambia ninguna tarea programada'
 } finally {
     Remove-Item -LiteralPath $temporal -Recurse -Force -ErrorAction SilentlyContinue
 }
