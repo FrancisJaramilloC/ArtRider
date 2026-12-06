@@ -131,8 +131,10 @@ Assert-Igual $archivos @(Get-ChildItem -LiteralPath $temporal).Count 'cli simula
 # Otro proceso abre la cola sin compartirla unos 500 ms: el reemplazo reintenta y termina bien.
 Set-Cola @('| e | docs/tareas/e.md | codex | no | pendiente | fix/e | |')
 $motor = (Get-Process -Id $PID).Path
-$ocupa = Start-Process -FilePath $motor -ArgumentList @('-NoProfile', '-Command', "`$f = [IO.File]::Open('$cola', 'Open', 'Read', 'None'); Start-Sleep -Milliseconds 500; `$f.Dispose()") -PassThru -WindowStyle Hidden
-for ($i = 0; $i -lt 50; $i++) { try { $p = [IO.File]::Open($cola, 'Open', 'Read', 'ReadWrite'); $p.Dispose(); Start-Sleep -Milliseconds 20 } catch { break } }
+$ocupa = Start-Process -FilePath $motor -ArgumentList @('-NoProfile', '-Command', '$f = [IO.File]::Open($args[0], ''Open'', ''Read'', ''None''); Start-Sleep -Milliseconds 700; $f.Dispose()', $cola) -PassThru -WindowStyle Hidden
+$bloqueada = $false
+for ($i = 0; $i -lt 300 -and -not $bloqueada; $i++) { try { $p = [IO.File]::Open($cola, 'Open', 'Read', 'ReadWrite'); $p.Dispose(); Start-Sleep -Milliseconds 20 } catch { $bloqueada = $true } }
+Assert-Igual $true $bloqueada 'la prueba llego a ver la cola bloqueada por el otro proceso'
 Set-TareaCola -Ruta $cola -Id e -Estado 'en curso' -Notas 'con el archivo ocupado'
 $ocupa.WaitForExit()
 Assert-Igual 'en curso' (@(Get-Cola -Ruta $cola | Where-Object { $_.Id -eq 'e' })[0].Estado) 'el reemplazo reintenta si la cola esta ocupada un instante'
