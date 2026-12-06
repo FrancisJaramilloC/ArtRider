@@ -33,7 +33,11 @@ function Resolve-ResultadoTarea([int]$Codigo, [string]$Salida, [string]$Registro
 function Resolve-ResultadoRevision([int]$Codigo, [string]$Salida = '') {
     switch ($Codigo) {
         0 { return 'limpio' }
-        2 { if ($Salida -match '(?m)^REVISION: SECRETO') { return 'secreto' } else { return 'bloquea' } }
+        2 {
+            if ($Salida -match '(?m)^REVISION: SECRETO') { return 'secreto' }
+            if ($Salida -match '(?m)^REVISION: BLOQUEA \| sin veredicto') { return 'sinveredicto' }
+            return 'bloquea'
+        }
         3 { return 'limite' }
         default { return 'fallo' }
     }
@@ -132,6 +136,7 @@ function Invoke-UnaTareaBucle($Tarea, [hashtable]$Pasos, [int]$Minutos, [scriptb
         $revision = & $Pasos.Revisar $Tarea
         switch (Resolve-ResultadoRevision ([int]$revision.Codigo) ([string]$revision.Salida)) {
             'secreto' { return (Close-Tarea 'parada' 'parada' 'posible secreto en el diff; ver informe local' 'parada' "Tarea ${id}: posible secreto en el diff. El bucle se detiene.") }
+            'sinveredicto' { return (Close-Tarea 'bloquea' 'parada' 'revision sin veredicto: el revisor no emitio la linea VEREDICTO' 'alerta' "Tarea ${id}: la revision no trajo veredicto (sin veredicto). No se publica.") }
             'bloquea' { return (Close-Tarea 'bloquea' 'parada' 'la revision dio BLOQUEA; ver informe local' 'alerta' "Tarea ${id}: la revision dio BLOQUEA. No se publica.") }
             'limite' { return (Close-Tarea 'limite' $listaRevision 'limite de uso de Claude en la revision' 'parada' "Tarea ${id}: limite de uso de Claude en la revision. El bucle se detiene.") }
             'fallo' { return (Close-Tarea 'fallo' $listaRevision 'la revision fallo; sin publicar' 'alerta' "Tarea ${id}: la revision fallo. Queda lista para revision, sin publicar.") }

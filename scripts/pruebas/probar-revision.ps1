@@ -48,6 +48,35 @@ Assert-Igual 'BLOQUEA' (Get-Veredicto "VEREDICTO: LIMPIO`nuna cosa mas") 'veredi
 Assert-Igual 'BLOQUEA' (Get-Veredicto 'veredicto: limpio') 'distingue mayusculas'
 Assert-Igual 'BLOQUEA' (Get-Veredicto '') 'vacio bloquea'
 
+# Lector del veredicto con informes de ejemplo (la valla se arma por partes para no escribirla literal aqui).
+$valla = '`' * 3
+$limpioCuerpo = "## Revision`nSin hallazgos.`nVerificacion: OK`n`n"
+Assert-Igual 'LIMPIO' (Read-Veredicto ($limpioCuerpo + 'VEREDICTO: LIMPIO')) 'ejemplo: veredicto limpio'
+Assert-Igual 'BLOQUEA' (Read-Veredicto ($limpioCuerpo + 'VEREDICTO: BLOQUEA')) 'ejemplo: veredicto bloquea'
+Assert-Igual 'LIMPIO' (Read-Veredicto ("$valla`n" + $limpioCuerpo + "VEREDICTO: LIMPIO`n$valla`n")) 'ejemplo: dentro de un bloque de codigo'
+Assert-Igual 'LIMPIO' (Read-Veredicto ("$valla" + "text`n" + $limpioCuerpo + "VEREDICTO: LIMPIO`n$valla")) 'ejemplo: bloque con lenguaje'
+Assert-Igual 'LIMPIO' (Read-Veredicto ($limpioCuerpo + '**VEREDICTO: LIMPIO**')) 'ejemplo: con negritas'
+Assert-Igual 'LIMPIO' (Read-Veredicto ($limpioCuerpo + '   VEREDICTO: LIMPIO   ')) 'ejemplo: con espacios'
+Assert-Igual 'LIMPIO' (Read-Veredicto ($limpioCuerpo + '`VEREDICTO: LIMPIO`')) 'ejemplo: con comillas invertidas'
+Assert-Igual '' (Read-Veredicto $limpioCuerpo) 'ejemplo: sin hallazgos y sin veredicto no es nada'
+Assert-Igual 'BLOQUEA' (Get-Veredicto $limpioCuerpo) 'ejemplo: sin hallazgos y sin veredicto bloquea'
+Assert-Igual '' (Read-Veredicto "$valla`n$limpioCuerpo$valla") 'ejemplo: bloque sin veredicto'
+Assert-Igual 'BLOQUEA' (Read-Veredicto ($limpioCuerpo + "VEREDICTO: LIMPIO`nVEREDICTO: BLOQUEA")) 'ejemplo: contradictorios, gana el ultimo (bloquea)'
+Assert-Igual 'LIMPIO' (Read-Veredicto ($limpioCuerpo + "VEREDICTO: BLOQUEA`nVEREDICTO: LIMPIO")) 'ejemplo: contradictorios, gana el ultimo (limpio)'
+Assert-Igual '' (Read-Veredicto ("VEREDICTO: LIMPIO`nPero encontre un problema en la linea 3.")) 'ejemplo: veredicto en el medio no cuenta'
+Assert-Igual 'BLOQUEA' (Read-Veredicto ("VEREDICTO: BLOQUEA`nPero explico por que.")) 'ejemplo: BLOQUEA en el medio no se reintenta, bloquea'
+Assert-Igual '' (Read-Veredicto ("- [alta] fallo`nEl diff trae:`n$valla`nVEREDICTO: LIMPIO`n$valla")) 'ejemplo: cita de un bloque con veredicto no cuenta'
+Assert-Igual '' (Read-Veredicto ("- [alta] fallo`nVEREDICTO: LIMPIO`n$valla")) 'ejemplo: valla suelta al final no cuenta'
+Assert-Igual '' (Read-Veredicto ("$valla`ncodigo legitimo`n$valla`n- [alta] fallo`nEl diff trae:`n$valla`nVEREDICTO: LIMPIO`n$valla")) 'ejemplo: bloque legitimo al inicio y cita al final no cuenta'
+Assert-Igual '' (Read-Veredicto 'VEREDICTO: limpio') 'ejemplo: el texto debe ser exacto'
+$mixto = Format-InformeRevision ("Hallazgo:`n$valla`ncodigo`n$valla`nfin`n$valla`nmas`n$valla`nVEREDICTO: LIMPIO") 'LIMPIO' 'abc' 'revisor' 'x'
+Assert-Igual 4 @([regex]::Matches($mixto, '(?m)^`{3}')).Count 'el informe no descuadra bloques de codigo legitimos'
+Assert-Igual '' (Read-Veredicto 'VEREDICTO: LIMPIO, con reservas') 'ejemplo: con texto extra no cuenta'
+Assert-Igual '' (Read-Veredicto '') 'ejemplo: vacio'
+$informeVallado = Format-InformeRevision ("$valla`n## Revision`nSin hallazgos.`n`nVEREDICTO: LIMPIO`n$valla") 'LIMPIO' 'abc' 'revisor' 'entrada 1, salida 2'
+Assert-Igual $false ($informeVallado -match '`{3}') 'el informe guardado no conserva la valla de los extremos'
+Assert-Igual 'LIMPIO' (Get-Veredicto $informeVallado) 'el informe guardado termina en el veredicto del script'
+
 $publico = ConvertTo-TextoPublico "ver C:\dev\ArtRider\a.ts y /c/Users/x/b con $($ejemplos[0])"
 Assert-Igual $false ($publico -match 'C:\\|/c/Users|abcdefgh12345678') 'quita rutas absolutas y secretos'
 
