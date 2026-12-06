@@ -106,7 +106,8 @@ $rama = (git -C $Raiz branch --show-current)
 $informe = Join-Path $Raiz ('docs\informes-locales\' + ($rama -replace '/', '-') + '.md')
 $habia = Test-Path -LiteralPath $informe
 $refsAntes = (git -C $Raiz for-each-ref) -join "`n"
-$simulables = if ($rama -cmatch '^(feat|fix|chore|docs|test)/') { 'revisar-rama.ps1', 'publicar-rama.ps1' }
+$simulables = @()
+if ($rama -cmatch '^(feat|fix|chore|docs|test)/') { $simulables = @('revisar-rama.ps1', 'publicar-rama.ps1') }
 else { Write-Output 'Aviso: fuera de una rama de trabajo no se prueba la simulacion completa.' }
 foreach ($script in $simulables) {
     $extra = if ($script -eq 'revisar-rama.ps1') { @('-Autor', 'claude') } else { @() }
