@@ -131,7 +131,9 @@ Assert-Igual $archivos @(Get-ChildItem -LiteralPath $temporal).Count 'cli simula
 # Otro proceso abre la cola sin compartirla unos 500 ms: el reemplazo reintenta y termina bien.
 Set-Cola @('| e | docs/tareas/e.md | codex | no | pendiente | fix/e | |')
 $motor = (Get-Process -Id $PID).Path
-$ocupa = Start-Process -FilePath $motor -ArgumentList @('-NoProfile', '-Command', '$f = [IO.File]::Open($args[0], ''Open'', ''Read'', ''None''); Start-Sleep -Milliseconds 700; $f.Dispose()', $cola) -PassThru -WindowStyle Hidden
+$env:COLA_PRUEBA_RUTA = $cola
+$ocupa = Start-Process -FilePath $motor -ArgumentList @('-NoProfile', '-Command', '$f = [IO.File]::Open($env:COLA_PRUEBA_RUTA, ''Open'', ''Read'', ''None''); Start-Sleep -Milliseconds 700; $f.Dispose()') -PassThru -WindowStyle Hidden
+Remove-Item Env:COLA_PRUEBA_RUTA
 $bloqueada = $false
 for ($i = 0; $i -lt 300 -and -not $bloqueada; $i++) { try { $p = [IO.File]::Open($cola, 'Open', 'Read', 'ReadWrite'); $p.Dispose(); Start-Sleep -Milliseconds 20 } catch { $bloqueada = $true } }
 Assert-Igual $true $bloqueada 'la prueba llego a ver la cola bloqueada por el otro proceso'
