@@ -17,13 +17,14 @@ Todo está **apagado por defecto**. Nada corre solo, nada se registra en el Prog
 3. Corrida supervisada: `powershell -NoProfile -File scripts\bucle-codex.ps1 -MaxTareas 1`.
 4. Revisar el PR que dejó y unirlo a mano: `powershell -NoProfile -File scripts\unir-pr.ps1 -Pr N -Informe <archivo> -Raiz C:\dev\ArtRider`.
 
-Opciones: `-MaxTareas` (1 a 3, por defecto 3) y `-MaxMinutos` (por defecto 120). Salida: 0 normal, 1 no pudo arrancar, 2 paro por fallos, 3 paro por límite de uso.
+Opciones: `-MaxTareas` (1 a 3, por defecto 3) y `-MaxMinutos` (5 a 600, por defecto 120). Salida: 0 normal, 1 no pudo arrancar, 2 paro por fallos, 3 paro por límite de uso.
 
 ## Pararla
 
 - **Interruptor:** crear el archivo `docs/PARAR` (`New-Item -ItemType File docs\PARAR`). Mientras exista, ningún bucle toma tareas nuevas. Para reanudar, borrarlo.
 - **Corrida en marcha:** cerrar la ventana o pulsar Ctrl+C. Una tarea que quede `en curso` en la cola se corrige a mano (`scripts\cola.ps1 -Accion actualizar -Id <id> -Estado parada`).
-- El bucle también se detiene solo: límite de uso, 2 tareas sin llegar a PR, tarea delicada o fuera de alcance, o `-MaxMinutos`. Tras un límite de uso, el worktree de la tarea sigue en `C:\dev\ArtRider-worktrees\`; hay que revisarlo y borrarlo antes de reintentar.
+- El bucle también se detiene solo: límite de uso, 2 tareas sin llegar a PR o `-MaxMinutos`. Las filas delicadas nunca se toman; una tarea rechazada o fuera de alcance queda `parada` y cuenta como fallo.
+- Tras un límite de uso, la tarea queda `parada` y su worktree (en `C:\dev\ArtRider-worktrees\`) y su rama local siguen ahí. Antes de reintentar: revisarlos, quitar el worktree (`git worktree remove`) y la rama local, y volver la fila a `pendiente` con `scripts\cola.ps1 -Accion actualizar -Id <id> -Estado pendiente`.
 
 ## Programarla y desprogramarla
 

@@ -18,7 +18,7 @@ Actualizado: 2026-12-06. Repositorio público: sin secretos ni datos de usuarios
 - **1.3 (sin empezar):** antes de programar, revisar el estado desplegado de `kushki-charge` (v7, 2026-11-25).
 - **Plan de trabajo:** `docs/PLAN_DE_TRABAJO.md` queda local e ignorado por git (decisión de Emilio).
 - **Regla:** antes de unir un PR con archivos en `supabase/migrations`, comprobar A5 y avisar a Emilio.
-- **Siguiente paso:** sesión nueva. 1.3 necesita decidir qué pasa con la web al apagar las llaves legacy y pruebas en iPhone. Para activar el nivel 2, ver A12. Pendiente del plan sin hacer: revisar los 8 ganchos nuevos que Codex pide confiar y decidir la actualización 0.174.
+- **Siguiente paso:** sesión nueva. 1.3 necesita decidir qué pasa con la web al apagar las llaves legacy y pruebas en iPhone. Para activar el nivel 2, ver A12. Pendiente 6 del encargo (no está en el repo) sin hacer: revisar los 8 ganchos nuevos que Codex pide confiar y decidir la actualización 0.174.
 
 ## Pendientes de Emilio
 
@@ -31,7 +31,7 @@ Lo que falta, en orden. Detalle de uso en `docs/AUTOMATIZACION.md`.
 5. **Carpeta sobrante A11** (más abajo).
 6. **Notion:** el espacio agotó los bloques gratuitos; sin liberar espacio no se pueden actualizar los elementos de los PR #34 a #42.
 Comprobar: `schtasks /Query /TN "ArtRider-bucle-codex"` debe mostrar la tarea tras el paso 4, y `docs\COLA.md` debe cambiar de estado fila por fila. Revertir: desprogramar la tarea y borrar `docs\COLA.md`.
-Si el bucle se detiene por límite de uso, el worktree de la tarea sigue en `C:\dev\ArtRider-worktrees\` y `tarea-codex.ps1` no lo recrea: revisarlo y borrarlo a mano antes de reintentar.
+Si el bucle se detiene por límite de uso, la tarea queda `parada` y su worktree (en `C:\dev\ArtRider-worktrees\`) y su rama local siguen ahí; `tarea-codex.ps1` no los recrea. Antes de reintentar: revisarlos, quitarlos y volver la fila a `pendiente` con `scripts\cola.ps1 -Accion actualizar -Id <id> -Estado pendiente`.
 
 ### A11. Borrar la carpeta sobrante del worktree `fix-mintouch-collapsible`
 Git ya lo dio de baja; quedó solo `artrider-mobile\node_modules` y el candado de seguridad no deja a Claude borrarla.
