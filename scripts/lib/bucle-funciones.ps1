@@ -84,11 +84,11 @@ function ConvertTo-LiteralPs([string]$Texto) { return "'" + ($Texto -replace "'"
 
 # Pasos de cola compartidos por los bucles: toman y actualizan con el candado de la cola.
 # Los bloques se crean con [scriptblock]::Create (sin cierre) para que vean las funciones de la cola.
-function New-PasosCola([string]$Ruta, [string]$RutaParar, [string]$Dueno) {
-    $r = ConvertTo-LiteralPs $Ruta; $p = ConvertTo-LiteralPs $RutaParar; $d = ConvertTo-LiteralPs $Dueno
+function New-PasosCola([string]$Ruta, [string]$RutaParar, [string]$Dueno, [string]$RaizFichas = '') {
+    $r = ConvertTo-LiteralPs $Ruta; $p = ConvertTo-LiteralPs $RutaParar; $d = ConvertTo-LiteralPs $Dueno; $f = ConvertTo-LiteralPs $RaizFichas
     return @{
         Parar      = [scriptblock]::Create("Test-Path -LiteralPath $p")
-        Tomar      = [scriptblock]::Create("Invoke-TomarTarea -Ruta $r -Dueno $d -RutaParar $p")
+        Tomar      = [scriptblock]::Create("Invoke-TomarTarea -Ruta $r -Dueno $d -RutaParar $p -RaizFichas $f")
         Actualizar = [scriptblock]::Create("param(`$Id, `$Estado, `$Notas) Set-TareaCola -Ruta $r -Id `$Id -Estado `$Estado -Notas `$Notas")
     }
 }

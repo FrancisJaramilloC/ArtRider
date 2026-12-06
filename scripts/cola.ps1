@@ -2,6 +2,7 @@
 # Uso:  scripts\cola.ps1 -Accion listar
 #       scripts\cola.ps1 -Accion siguiente -Dueno codex
 #       scripts\cola.ps1 -Accion tomar -Dueno codex          (la marca "en curso")
+#       scripts\cola.ps1 -Accion tomar -Dueno claude -RaizFichas <repo>   (ademas, no toma tareas cuyo alcance choque con otra activa)
 #       scripts\cola.ps1 -Accion actualizar -Id t01 -Estado hecha [-Rama fix/x] [-Notas "..."]
 # -Simular no escribe nada. Si existe docs/PARAR, "tomar" no toma ninguna.
 param(
@@ -12,6 +13,7 @@ param(
     [string]$Rama = '',
     [string]$Notas,
     [string]$Ruta = '',
+    [string]$RaizFichas = '',
     [switch]$Simular
 )
 
@@ -30,13 +32,13 @@ try {
     $tarea = $null
     switch ($Accion) {
         'listar' { Get-Cola -Ruta $Ruta | ForEach-Object { Format-FilaCola $_ } }
-        'siguiente' { $tarea = Get-SiguienteTarea -Ruta $Ruta -Dueno $Dueno }
+        'siguiente' { $tarea = Select-SiguienteSinConflicto @(Get-Cola -Ruta $Ruta) $Dueno @() $RaizFichas }
         'tomar' {
             if ($Simular) {
                 if (Test-Path -LiteralPath $RutaParar) { Write-Output 'SIMULACION: existe PARAR; no se tomaria ninguna.'; exit 0 }
-                $tarea = Get-SiguienteTarea -Ruta $Ruta -Dueno $Dueno
+                $tarea = Select-SiguienteSinConflicto @(Get-Cola -Ruta $Ruta) $Dueno @() $RaizFichas
                 Write-Output 'SIMULACION: no se escribio nada.'
-            } else { $tarea = Invoke-TomarTarea -Ruta $Ruta -Dueno $Dueno -RutaParar $RutaParar }
+            } else { $tarea = Invoke-TomarTarea -Ruta $Ruta -Dueno $Dueno -RutaParar $RutaParar -RaizFichas $RaizFichas }
         }
         'actualizar' {
             if ($Simular) { Write-Output "SIMULACION: se actualizaria '$Id'; no se escribio nada." }

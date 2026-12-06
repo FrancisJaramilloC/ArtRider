@@ -78,17 +78,84 @@ function Write-FilaCola([string]$Ruta, $Tarea) {
     [IO.File]::Replace("$Ruta.tmp", $Ruta, [NullString]::Value)
 }
 
+# Alcance de una ficha: las lineas "Alcance:" y "Archivos nuevos permitidos:", en minusculas y con "/".
+# Devuelve $null si la ficha no existe, no tiene "Alcance" o tiene algo que no es una ruta relativa simple
+# (plantilla sin rellenar, comillas, comodines, ";", rutas absolutas o ".."): en ese caso cuenta como conflicto.
+function Get-AlcanceFicha([string]$RutaFicha) {
+    if (-not (Test-Path -LiteralPath $RutaFicha -PathType Leaf)) { return $null }
+    $rutas = @()
+    $hayAlcance = $false
+    foreach ($linea in ([IO.File]::ReadAllText($RutaFicha) -split "`r?`n")) {
+        if ($linea -notmatch '^\s*(Alcance|Archivos nuevos permitidos)\s*:\s*(.*)$') { continue }
+        if ($Matches[1] -eq 'Alcance') { $hayAlcance = $true }
+        foreach ($celda in ($Matches[2] -split ',')) {
+            $ruta = ($celda.Trim() -replace '\\', '/').ToLowerInvariant()
+            if ($ruta.StartsWith('/')) { return $null }
+            $ruta = $ruta.TrimEnd('/')
+            if (-not $ruta -or $ruta -match '^(ninguno|ninguna|-)$') { continue }
+            # Solo rutas relativas simples: una comilla, un comodin, un ";" o una ruta absoluta no se pueden comparar.
+            if ($ruta -notmatch '^[a-z0-9._@+()\[\]-]+(/[a-z0-9._@+()\[\]-]+)*$' -or $ruta -match '(^|/)\.\.?(/|$)') { return $null }
+            $rutas += $ruta
+        }
+    }
+    if (-not $hayAlcance -or -not $rutas.Count) { return $null }
+    return $rutas
+}
+
+# Dos alcances se solapan si una ruta es igual, contiene o esta contenida en la otra (mismo criterio que Test-RutaDelicada).
+function Test-AlcancesSeSolapan([string[]]$A, [string[]]$B) {
+    foreach ($x in $A) {
+        foreach ($y in $B) {
+            if ($x -ceq $y -or $x.StartsWith("$y/") -or $y.StartsWith("$x/")) { return $true }
+        }
+    }
+    return $false
+}
+
+# Motivo por el que una candidata no puede lanzarse ahora ('' si puede). Compara con las filas activas
+# (en curso, lista para revision, en PR) de CUALQUIER dueno: misma rama, o alcance compartido, o una ficha
+# que no se puede leer. Una ficha sin alcance legible cuenta como conflicto.
+function Get-ConflictoAlcance($Candidata, $Tareas, [string]$RaizFichas) {
+    $activos = @($script:EstadosCola[1], $script:EstadosCola[2], $script:EstadosCola[3])
+    $mio = Get-AlcanceFicha (Join-Path $RaizFichas $Candidata.Tarea)
+    if (-not $mio) { return "la ficha de '$($Candidata.Id)' no tiene un alcance legible" }
+    foreach ($otra in $Tareas) {
+        if ($otra.Id -ceq $Candidata.Id -or $activos -cnotcontains $otra.Estado) { continue }
+        if ($otra.Rama -ceq $Candidata.Rama) { return "la rama es la misma que la de '$($otra.Id)'" }
+        $suyo = Get-AlcanceFicha (Join-Path $RaizFichas $otra.Tarea)
+        if (-not $suyo) { return "la ficha de '$($otra.Id)' no tiene un alcance legible" }
+        if (Test-AlcancesSeSolapan $mio $suyo) { return "el alcance se solapa con el de '$($otra.Id)'" }
+    }
+    return ''
+}
+
+# Primera pendiente del dueno que no choque con una activa. Sin $RaizFichas no se comprueba el alcance.
+# La usan la toma real y la simulacion, para que anuncien lo mismo. Siempre termina: cada vuelta descarta un id distinto.
+function Select-SiguienteSinConflicto($Tareas, [string]$Dueno, [string[]]$Excluir, [string]$RaizFichas) {
+    $descartadas = @($Excluir)
+    while ($true) {
+        $tarea = Select-Siguiente $Tareas $Dueno $descartadas
+        if (-not $tarea) { return }
+        if (-not $RaizFichas -or -not (Get-ConflictoAlcance $tarea $Tareas $RaizFichas)) { return $tarea }
+        $descartadas += $tarea.Id
+    }
+}
+
+# Con -RaizFichas, la comprobacion de alcance y la toma ocurren dentro del mismo candado de la cola:
+# dos bucles no pueden tomar a la vez dos tareas que tocan los mismos archivos.
 function Invoke-TomarTarea {
     param(
         [Parameter(Mandatory = $true)][string]$Ruta,
         [Parameter(Mandatory = $true)][string]$Dueno,
         [Parameter(Mandatory = $true)][string]$RutaParar,
         [string[]]$Excluir = @(),
+        [string]$RaizFichas = '',
         [int]$EsperaSeg = 15
     )
     Invoke-ConCandadoCola $Ruta $EsperaSeg {
         if (Test-Path -LiteralPath $RutaParar) { return }
-        $tarea = Select-Siguiente @(Get-Cola -Ruta $Ruta) $Dueno $Excluir
+        $todas = @(Get-Cola -Ruta $Ruta)
+        $tarea = Select-SiguienteSinConflicto $todas $Dueno $Excluir $RaizFichas
         if (-not $tarea) { return }
         $tarea.Estado = 'en curso'
         Write-FilaCola $Ruta $tarea
