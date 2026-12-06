@@ -64,7 +64,10 @@ function Find-SecretoEnTexto([string]$Texto) {
 # Texto del informe local: la respuesta del modelo pasa por ConvertTo-TextoPublico antes de guardarse
 # y el veredicto final lo pone el script, nunca el modelo.
 function Format-InformeRevision([string]$Cuerpo, [string]$Veredicto, [string]$Sha, [string]$Revisor, [string]$Tokens) {
-    $limpio = (ConvertTo-TextoPublico ($Cuerpo -replace '(?m)^\s*VEREDICTO:.*$', '')).Trim()
+    $sinLinea = $Cuerpo -replace '(?m)^[\s*_`]*VEREDICTO:.*$', ''
+    # Si el modelo envolvio la respuesta entera en un bloque de codigo, se quitan las vallas de los extremos.
+    $sinLinea = ($sinLinea.Trim() -replace '^`{3,}[\w-]*[ \t]*\r?\n', '' -replace '\r?\n[ \t]*`{3,}\s*$', '')
+    $limpio = (ConvertTo-TextoPublico $sinLinea).Trim()
     return (@($limpio, '', "Commit: $Sha", "Revisor: $Revisor", "Tokens: $Tokens", '', "VEREDICTO: $Veredicto") -join "`n") + "`n"
 }
 
@@ -81,9 +84,22 @@ function ConvertTo-TextoPublico([string]$Texto) {
     return $Texto
 }
 
+# Lee el veredicto de la respuesta cruda del revisor. Devuelve 'LIMPIO', 'BLOQUEA' o '' (no hay veredicto).
+# Solo cuenta la ULTIMA linea con contenido, despues de quitar las lineas que son solo una valla de codigo.
+# Tolera espacios, negritas, cursivas y comillas invertidas alrededor de la linea, pero el texto debe ser exacto
+# (mayusculas incluidas). Un veredicto en medio del texto no cuenta; si hay dos al final, gana el ultimo.
+function Read-Veredicto([string]$Texto) {
+    $lineas = @("$Texto".Split("`n") | ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and $_ -notmatch '^`{3,}[\w-]*$' })
+    if (-not $lineas.Count) { return '' }
+    $ultima = $lineas[-1].Trim('*', '_', '`', ' ', "`t", "`r")
+    if ($ultima -cmatch '^VEREDICTO: (LIMPIO|BLOQUEA)$') { return $Matches[1] }
+    return ''
+}
+
+# Sin una linea explicita VEREDICTO: LIMPIO el resultado es BLOQUEA; "sin hallazgos" nunca cuenta como LIMPIO.
 function Get-Veredicto([string]$Texto) {
-    $lineas = @("$Texto".Split("`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    if ($lineas.Count -and $lineas[-1] -ceq 'VEREDICTO: LIMPIO') { return 'LIMPIO' }
+    if ((Read-Veredicto $Texto) -ceq 'LIMPIO') { return 'LIMPIO' }
     return 'BLOQUEA'
 }
 

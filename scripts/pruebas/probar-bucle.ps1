@@ -190,6 +190,16 @@ try {
     Assert-Igual 'secreto' (Resolve-ResultadoRevision 2 "REVISION: SECRETO en el diff.") 'revision: secreto en el diff'
     Assert-Igual 'bloquea' (Resolve-ResultadoRevision 2 'REVISION: BLOQUEA | revisor x') 'revision: BLOQUEA normal'
     Assert-Igual 'bloquea' (Resolve-ResultadoRevision 2) 'revision: BLOQUEA sin salida'
+    Assert-Igual 'sinveredicto' (Resolve-ResultadoRevision 2 'REVISION: BLOQUEA | sin veredicto | revisor revisor | entrada 1, salida 2') 'revision: sin veredicto'
+
+    # --- Revision sin veredicto: BLOQUEA con motivo visible en la cola y en el aviso, y no se publica
+    $cfg = @{ Revision = @{ a = 2 }; SalidaRevision = 'REVISION: BLOQUEA | sin veredicto | revisor revisor | entrada 1, salida 2' }
+    $e = Start-Escenario @((Get-Fila 'a'), (Get-Fila 'b')) $cfg
+    Assert-Igual 'parada' (Get-EstadoDe $e.Ruta 'a') 'sin veredicto: parada'
+    Assert-Igual $true ((Get-Content -LiteralPath $e.Ruta -Raw) -match 'revision sin veredicto') 'sin veredicto: el motivo queda en la cola'
+    Assert-Igual $true (@($global:avisos | Where-Object { $_ -like '*sin veredicto*' }).Count -ge 1) 'sin veredicto: el aviso lo dice'
+    Assert-Igual $false ($global:bitacora -contains 'publicar:a') 'sin veredicto: no se publica'
+    Assert-Igual 'en PR' (Get-EstadoDe $e.Ruta 'b') 'sin veredicto: cuenta como un fallo, la siguiente sigue'
 
     # --- Un fallo y luego exito: sigue
     $cfg = @{ Ejecutar = @{ a = @{ Codigo = 1; Salida = 'TAREA: FALLO'; Registro = '' } } }
