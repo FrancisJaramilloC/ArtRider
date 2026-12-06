@@ -60,6 +60,7 @@ try {
     # No se imprime la excepción: podría incluir la URL del webhook.
     Write-Output 'Aviso no enviado (error de red o de Discord).'
 } finally {
+    Remove-Variable -Name url, cuerpo -ErrorAction SilentlyContinue
     while ($Error.Count -gt $ErroresPrevios) { $Error.RemoveAt(0) }
 }
 exit 0
