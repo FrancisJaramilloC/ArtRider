@@ -64,6 +64,7 @@ function Invoke-IntentoUnion($P, $S, $Estado, $Fila, $Run) {
         Send-CierresDeBloque $Estado $S @(& $S.Filas)
         return 'unida'
     } catch {
+        try { & $S.Actualizar $Fila.Id 'en PR' "error interno al unir: $($_.Exception.Message)" | Out-Null } catch { }
         return 'fallo'
     }
 }

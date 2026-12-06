@@ -84,10 +84,7 @@ function Step-EvaluarUnion($Fila) {
     # El PR y el informe se ligan al commit EXACTO del worktree: un PR ajeno con el mismo nombre de rama, un fork o un informe viejo no valen.
     $sha = if (Test-Path -LiteralPath $wt) { "$(git -C $wt rev-parse HEAD 2>$null)".Trim() } else { '' }
     if (Test-Path -LiteralPath $informe) {
-        $texto = [IO.File]::ReadAllText($informe)
-        $ultima = ($texto.Trim() -split "`n")[-1].Trim()
-        $delCommit = ($texto -match '(?m)^Commit:s*([0-9a-f]{40})s*$') -and $sha -and ($Matches[1] -ceq $sha)
-        $ctx.VeredictoLimpio = ($ultima -ceq 'VEREDICTO: LIMPIO') -and [bool]$delCommit
+        $ctx.VeredictoLimpio = [bool](Test-InformeLimpioDelCommit ([IO.File]::ReadAllText($informe)) $sha)
     }
     $json = gh pr list --head $Fila.Rama --state open --json number,headRefOid,isCrossRepository 2>$null | ConvertFrom-Json
     $propio = @($json | Where-Object { -not $_.isCrossRepository -and $sha -and $_.headRefOid -ceq $sha }) | Select-Object -First 1
@@ -97,6 +94,7 @@ function Step-EvaluarUnion($Fila) {
     $ctx.LimiteDiff = Get-LimiteDiffFicha $ficha
     if ($pr -and (Test-Path -LiteralPath $wt)) {
         git -C $wt fetch --quiet origin develop 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { return @{ Pr = ''; Ctx = $ctx; Informe = $informe; Worktree = $wt } }
         $ctx.Archivos = @(git -C $wt -c core.quotepath=false diff --name-only --no-renames origin/develop...HEAD)
         $ctx.DiffLineas = Get-LineasDiff @(git -C $wt diff --numstat --no-renames origin/develop...HEAD)
         $diff = (git -C $wt diff origin/develop...HEAD) -join "`n"
@@ -146,6 +144,7 @@ function Step-HayReversion {
     $c = $script:Ctx
     if (Test-Path -LiteralPath (Join-Path $c.Repo 'docs\REVERTIDO')) { return $true }
     git -C $c.Repo fetch --quiet origin develop 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { return $true }
     $asuntos = @(git -C $c.Repo log origin/develop --since=$($c.Inicio.ToString('s')) --format=%s)
     return (@($asuntos | Where-Object { $_ -cmatch '^Revert\b' }).Count -gt 0)
 }

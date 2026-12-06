@@ -83,10 +83,20 @@ function Test-BloqueCerrado($Filas, [string]$Bloque) {
 # Lo que nunca se une solo, por mucho que el revisor diga LIMPIO.
 function Test-ArchivoNoUnible([string]$Ruta, [string[]]$Capas) {
     $r = ($Ruta -replace '\\', '/')
-    if ($r -match '(?i)^(scripts|\.claude|\.codex|\.github|supabase|art-rider|docs/sql|docs/flujo-automatico)/') { return $true }
-    if ($r -match '(?i)(^|/)(package\.json|pnpm-lock\.yaml|CLAUDE\.md|AGENTS\.md)$' -or $r -match '(?i)^docs/DECISIONES\.md$') { return $true }
-    if ($r -match '(?i)\.env|\.sql$') { return $true }
+    # Lo que dirige al propio ciclo (scripts, plan, fichas, cola, propuestas) y la configuracion de compilacion/despliegue nunca se une solo.
+    if ($r -match '(?i)^(scripts|\.claude|\.codex|\.github|supabase|art-rider|docs/sql|docs/flujo-automatico|docs/tareas|docs/propuestas)/') { return $true }
+    if ($r -match '(?i)^docs/(PLAN|DECISIONES|COLA|COLA\.plantilla|ESTADO|AUTOMATIZACION|PLAN_[^/]+)\.md$') { return $true }
+    if ($r -match '(?i)(^|/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|\.npmrc|CLAUDE\.md|AGENTS\.md|eas\.json|app\.json|app\.config\.[a-z]+|babel\.config\.[a-z]+|metro\.config\.[a-z]+|tsconfig[^/]*\.json)$') { return $true }
+    if ($r -match '(?i)(^|/)\.env(\.|$)|\.sql$') { return $true }
     return [bool](Test-RutaDelicada $r $Capas)
+}
+
+# El informe local vale solo si su ultima linea es LIMPIO y su "Commit:" es el SHA exacto que se va a unir.
+function Test-InformeLimpioDelCommit([string]$Texto, [string]$Sha) {
+    if (-not $Texto -or -not $Sha) { return $false }
+    $ultima = ($Texto.Trim() -split "`n")[-1].Trim()
+    if ($ultima -cne 'VEREDICTO: LIMPIO') { return $false }
+    return (($Texto -match '(?m)^Commit:\s*([0-9a-f]{40})\s*$') -and ($Matches[1] -ceq $Sha))
 }
 
 # $C: Unir, Parar, PrCoincide, VeredictoLimpio (informe LIMPIO del commit exacto), VerificarOk, Dueno, Delicado, Riesgo, Archivos, DiffLineas, LimiteDiff, Secreto,

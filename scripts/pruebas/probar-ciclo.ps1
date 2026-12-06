@@ -45,12 +45,21 @@ Assert-Igual 'True' ((Read-EstadoCiclo $rutaEstado).Parada -match 'ilegible') 'u
 Assert-Igual '' (Read-EstadoCiclo (Join-Path $temporal 'no-existe.json')).Parada 'sin archivo: estado nuevo sin parada'
 
 # Archivos que nunca se unen solos.
-foreach ($ruta in 'scripts/cola.ps1', '.claude/settings.json', '.codex/config.toml', '.github/workflows/x.yml', 'artrider-mobile/package.json', 'artrider-mobile/pnpm-lock.yaml', 'CLAUDE.md', 'docs/DECISIONES.md', 'supabase/functions/a.ts', 'art-rider/app/page.tsx', 'docs/sql/x.sql', 'artrider-mobile/src/services/catalogService.ts', 'artrider-mobile/.env') {
+foreach ($ruta in 'scripts/cola.ps1', '.claude/settings.json', '.codex/config.toml', '.github/workflows/x.yml', 'artrider-mobile/package.json', 'artrider-mobile/pnpm-lock.yaml', 'CLAUDE.md', 'docs/DECISIONES.md', 'docs/PLAN.md', 'docs/tareas/x.md', 'docs/propuestas/y.md', 'docs/COLA.md', 'artrider-mobile/eas.json', 'artrider-mobile/app.json', 'artrider-mobile/tsconfig.json', 'artrider-mobile/package-lock.json', '.npmrc', 'artrider-mobile/.env.local', 'supabase/functions/a.ts', 'art-rider/app/page.tsx', 'docs/sql/x.sql', 'artrider-mobile/src/services/catalogService.ts', 'artrider-mobile/.env') {
     Assert-Igual 'True' (Test-ArchivoNoUnible $ruta $capas) "no se une solo: $ruta"
 }
-foreach ($ruta in 'artrider-mobile/src/screens/chat/ChatScreen.tsx', 'artrider-mobile/tests/visual/publico.spec.ts', 'docs/PLAN.md') {
+foreach ($ruta in 'artrider-mobile/src/screens/chat/ChatScreen.tsx', 'artrider-mobile/tests/visual/publico.spec.ts', 'artrider-mobile/src/config.environment.ts', 'docs/guia.md') {
     Assert-Igual 'False' (Test-ArchivoNoUnible $ruta $capas) "si se puede unir solo: $ruta"
 }
+
+# Informe LIMPIO ligado al commit exacto.
+$shaA = 'a' * 40; $shaB = 'b' * 40
+$inf = "## Revision`n- nada`nVerificacion: OK`nCommit: $shaA`nRevisor: revisor`nVEREDICTO: LIMPIO`n"
+Assert-Igual 'True' (Test-InformeLimpioDelCommit $inf $shaA) 'informe limpio del mismo commit'
+Assert-Igual 'False' (Test-InformeLimpioDelCommit $inf $shaB) 'informe de otro commit no vale'
+Assert-Igual 'False' (Test-InformeLimpioDelCommit ($inf -replace 'LIMPIO', 'BLOQUEA') $shaA) 'informe que bloquea no vale'
+Assert-Igual 'False' (Test-InformeLimpioDelCommit ($inf -replace 'Commit: a+', 'Commit: corto') $shaA) 'sin sha completo no vale'
+Assert-Igual 'False' (Test-InformeLimpioDelCommit $inf '') 'sin sha local no vale'
 
 # Condiciones de union: todo bien y cada condicion rota por separado.
 function New-Ctx([hashtable]$Cambios = @{}) {
@@ -196,6 +205,14 @@ $p4 = New-Parametros; $e4 = New-EstadoCiclo; $e4.Parada = 'prueba'; Save-EstadoC
 $r = Invoke-CicloContinuo $p4 (New-Pasos $w2)
 Assert-Igual 0 $w2.Ejecutadas.Count '4: con una parada guardada no se toma nada'
 Assert-Igual 2 $r.Codigo '4: y el codigo es 2'
+
+# 4b. Una union que falla cuenta como fallo seguido y detiene el ciclo al tope.
+$w = New-Mundo @(1..5 | ForEach-Object { New-FichaPrueba "k$_" 'ninguna'; New-Fila "k$_" 'en PR' })
+$p = New-Pasos $w
+$p.Unir = { param($t, $info) @{ Unido = $false; Motivo = 'prueba' } }.GetNewClosure()
+$r = Invoke-CicloContinuo (New-Parametros) $p
+Assert-Igual 2 $r.Codigo '4b: tres uniones fallidas seguidas detienen el ciclo'
+Assert-Igual 0 $w.Unidas.Count '4b: nada se une'
 
 # 5. Un exito reinicia los fallos seguidos.
 New-FichaPrueba 'h1' 'ninguna'; New-FichaPrueba 'h2' 'ninguna'; New-FichaPrueba 'h3' 'ninguna'; New-FichaPrueba 'h4' 'ninguna'; New-FichaPrueba 'h5' 'ninguna'
