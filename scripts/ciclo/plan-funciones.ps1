@@ -40,6 +40,8 @@ function Read-BloquesPlan([string]$Texto) {
 function Test-TareaPlan($T, [string[]]$Capas) {
     $p = @()
     $id = "$($T.id)"
+    # Un salto de linea o un caracter de control en un campo podria alterar otros campos de la ficha.
+    foreach ($clave in @($T.Keys)) { if ("$($T[$clave])" -match '[\x00-\x1f\x7f]') { $p += "caracter de control en $clave" } }
     if ($id -cnotmatch '^[a-z0-9][a-z0-9._-]{1,50}$') { $p += 'id invalido' }
     if ($script:DuenosPlan -cnotcontains "$($T.dueno)") { $p += 'dueno desconocido' }
     if (@('si', 'no') -cnotcontains "$($T.delicado)") { $p += 'delicado debe ser si o no' }
@@ -53,8 +55,13 @@ function Test-TareaPlan($T, [string[]]$Capas) {
     foreach ($r in $rutas) {
         if ($r.ToLowerInvariant() -notmatch '^[a-z0-9._@+()\[\]-]+(/[a-z0-9._@+()\[\]-]+)*$' -or $r -match '(^|/)\.\.?(/|$)') { $p += "alcance no admitido: $r" }
     }
-    $texto = "$($T.objetivo)`n$($T.hecho)"
-    if ($texto -match "(?i)$($script:PalabrasDelicadas)") { $p += 'el texto menciona un tema delicado (pagos, SQL, auth, llaves...)' }
+    # Lo que el ciclo puede tomar (codex o claude, no delicado) no menciona temas delicados y se queda en la app o en docs.
+    $tomable = (@('codex', 'claude') -ccontains "$($T.dueno)" -and "$($T.delicado)" -ceq 'no')
+    if ($tomable) {
+        $texto = "$($T.objetivo)`n$($T.hecho)"
+        if ($texto -match "(?i)$($script:PalabrasDelicadas)") { $p += 'el texto menciona un tema delicado (pagos, SQL, auth, llaves...)' }
+        foreach ($r in $rutas) { if ($r.ToLowerInvariant() -notmatch '^(artrider-mobile|docs)/') { $p += "el ciclo solo toma artrider-mobile/ o docs/: $r" } }
+    }
     if ("$($T.dueno)" -ceq 'codex') {
         foreach ($r in $rutas) {
             if ($r -notmatch $script:RutasCodex) { $p += "codex solo trabaja en artrider-mobile/src o tests: $r" }
@@ -67,8 +74,9 @@ function Test-TareaPlan($T, [string[]]$Capas) {
 }
 
 # Si dos tareas nuevas comparten archivos, la segunda espera a la primera (no se ejecutan a la vez).
-function Add-DependenciasPorAlcance($Tareas) {
-    $vistas = @()
+# $Previas son las filas ya en la cola sin cerrar (Id y Alcance en minusculas): tambien cuentan para el cruce.
+function Add-DependenciasPorAlcance($Tareas, $Previas = @()) {
+    $vistas = @($Previas)
     foreach ($t in $Tareas) {
         $mio = @("$($t.alcance)" -split ',' | ForEach-Object { ($_.Trim() -replace '\\', '/').ToLowerInvariant().TrimEnd('/') } | Where-Object { $_ })
         $deps = @("$($t.depende)" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(-|ninguna?)$' })

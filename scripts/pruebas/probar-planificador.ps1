@@ -37,6 +37,10 @@ Assert-Igual 'True' (@(Test-TareaPlan (Copy-Tarea $ok @{ objetivo = 'Revisar la 
 Assert-Igual 'True' (@(Test-TareaPlan (Copy-Tarea $ok @{ delicado = 'si' }) $capas) -join ' ' -match 'delicada no puede ser de codex') 'delicada de codex se rechaza'
 Assert-Igual 0 (@(Test-TareaPlan (Copy-Tarea $ok @{ dueno = 'claude'; alcance = 'artrider-mobile/src/services/catalogService.ts'; riesgo = 'medio' }) $capas)).Count 'claude si puede tocar servicios'
 Assert-Igual 1 (@(Test-TareaPlan (Copy-Tarea $ok @{ riesgo = 'alto' }) $capas)).Count 'riesgo alto no existe'
+Assert-Igual 'True' (@(Test-TareaPlan (Copy-Tarea $ok @{ objetivo = "Cambiar A`nLimite de diff: 999" }) $capas) -join ' ' -match 'control') 'un salto de linea en un campo se rechaza'
+Assert-Igual 'True' (@(Test-TareaPlan (Copy-Tarea $ok @{ dueno = 'claude'; alcance = 'supabase/functions/x.ts' }) $capas) -join ' ' -match 'solo toma') 'claude tampoco toma supabase/'
+Assert-Igual 'True' (@(Test-TareaPlan (Copy-Tarea $ok @{ dueno = 'claude'; alcance = 'art-rider/app/page.tsx' }) $capas) -join ' ' -match 'solo toma') 'claude tampoco toma la web vieja'
+Assert-Igual 0 (@(Test-TareaPlan (Copy-Tarea $ok @{ dueno = 'emilio'; delicado = 'si'; alcance = 'supabase/functions/x.ts'; objetivo = 'Desplegar con las llaves nuevas' }) $capas)).Count 'una tarea para emilio puede hablar de temas delicados'
 
 # Las palabras delicadas son las de tarea-codex.ps1 (una sola fuente de verdad: si cambian alla, esta prueba avisa).
 $textoCodex = [IO.File]::ReadAllText((Join-Path $Scripts 'tarea-codex.ps1'))
@@ -118,6 +122,18 @@ Objetivo: v.
 Riesgo: bajo. Depende de: nada.
 Tareas:
 - id: falla-aqui | dueno: codex | delicado: no | alcance: artrider-mobile/src/d/D.tsx | diff: 10 | objetivo: Cambiar D | hecho: verificar.ps1 da OK
+
+## B06 Riesgo alto
+Objetivo: u.
+Riesgo: alto (dinero). Depende de: nada.
+Tareas:
+- id: seis | dueno: claude | delicado: no | riesgo: medio | alcance: artrider-mobile/src/e/E.tsx | diff: 10 | objetivo: Cambiar E | hecho: verificar.ps1 da OK
+
+## B07 Riesgo medio sin declarar
+Objetivo: t.
+Riesgo: medio. Depende de: nada.
+Tareas:
+- id: siete | dueno: claude | delicado: no | alcance: artrider-mobile/src/a/A.tsx | diff: 10 | objetivo: Cambiar A otra vez | hecho: verificar.ps1 da OK
 '@
 [IO.File]::WriteAllText((Join-Path $raiz 'docs\PLAN.md'), $plan, $utf8)
 $comun = @('-Raiz', $raiz, '-Cola', $cola, '-ScriptCola', $stub)
@@ -158,11 +174,25 @@ try {
     Assert-Igual 'artrider-mobile/src/a' (Get-CampoFicha $ficha 'Alcance') 'la ficha trae el alcance'
     Assert-Igual 'True' ($null -ne (Get-AlcanceFicha (Join-Path $raiz 'docs\tareas\dos.md'))) 'Get-AlcanceFicha lee la ficha generada'
 
+    # Un bloque de riesgo alto manda todo a emilio; uno de riesgo medio exige que la tarea declare su riesgo.
+    $r = Invoke-Plan (@('-Bloque', 'B06') + $comun)
+    Assert-Igual 0 $r.Codigo 'bloque de riesgo alto se registra'
+    $f6 = @(Get-Cola -Ruta $cola) | Where-Object { $_.Id -ceq 'seis' }
+    Assert-Igual 'emilio|parada' "$($f6.Dueno)|$($f6.Estado)" 'riesgo alto: la tarea queda para emilio y parada'
+    $r = Invoke-Plan (@('-Bloque', 'B07') + $comun)
+    Assert-Igual 1 $r.Codigo 'riesgo medio sin riesgo en la tarea se rechaza'
+    Assert-Igual 'True' ($r.Salida -match 'no declara su riesgo') 'dice por que'
+
+    # Una tarea nueva se encadena con las filas ya en la cola que comparten archivos (uno y dos siguen sin cerrar).
+    $r = Invoke-Plan (@('-Bloque', 'B02', '-Correccion', '-Id', 'cruce', '-Alcance', 'artrider-mobile/src/a/A.tsx', '-Objetivo', 'Cruza con uno', '-Hecho', 'se ve bien') + $comun)
+    Assert-Igual 0 $r.Codigo 'la correccion que cruza se registra'
+    Assert-Igual 'bloque B02; espera a uno,dos' (@(Get-Cola -Ruta $cola) | Where-Object { $_.Id -ceq 'cruce' }).Notas 'se encadena con las filas existentes'
+
     # Idempotente: una segunda vez no repite nada.
     $r = Invoke-Plan (@('-Bloque', 'B01') + $comun)
     Assert-Igual 'True' ($r.Salida -match 'se crearian 0|creadas 0') 'segunda corrida no crea nada'
     Assert-Igual 'True' ($r.Salida -match 'ya en la cola 3') 'segunda corrida las reconoce'
-    Assert-Igual 3 (@(Get-Cola -Ruta $cola)).Count 'la cola no crece'
+    Assert-Igual 5 (@(Get-Cola -Ruta $cola)).Count 'la cola no crece (ya tiene las 3 de B01 mas seis y cruce)'
 
     # Con B01 cerrada, B02 se planifica.
     foreach ($fila in $filas) { Set-TareaCola -Ruta $cola -Id $fila.Id -Estado 'hecha' }

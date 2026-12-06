@@ -62,21 +62,37 @@ try {
         }
     }
 
+    # Un bloque de riesgo alto nunca reparte trabajo al ciclo: todo queda "para emilio". Si el bloque no es de riesgo bajo,
+    # cada tarea debe declarar su propio riesgo (una tarea sin riesgo no hereda "bajo" por omision).
+    $riesgoBloque = if ($Correccion) { 'bajo' } else { "$($datosBloque.Riesgo)" }
     $nuevas = @($tareas | Where-Object { $tid = "$($_.id)"; -not ($existentes | Where-Object { $_.Id -ceq $tid }) })
     $omitidas = $tareas.Count - $nuevas.Count
     $problemas = @()
     foreach ($t in $nuevas) {
         foreach ($m in @(Test-TareaPlan $t $capas)) { $problemas += "$($t.id): $m" }
+        if ($riesgoBloque -cne 'bajo' -and -not "$($t.riesgo)") { $problemas += "$($t.id): el bloque es de riesgo $riesgoBloque y la tarea no declara su riesgo" }
     }
     if ($problemas.Count) {
         $problemas | Select-Object -First 12 | ForEach-Object { Write-Output "PLAN: INVALIDA | $_" }
         Stop-Plan 'no se crea nada: hay tareas invalidas.'
     }
-    $nuevas = @(Add-DependenciasPorAlcance $nuevas)
+    # Las filas sin cerrar de la cola tambien cuentan para encadenar por archivos compartidos.
+    $previas = @()
+    foreach ($fila in @($existentes | Where-Object { $_.Estado -cne 'hecha' -and $_.Dueno -cne 'emilio' })) {
+        $alc = Get-AlcanceFicha (Join-Path $Repo ($fila.Tarea -replace '/', '\'))
+        if ($alc) { $previas += [pscustomobject]@{ Id = $fila.Id; Alcance = @($alc) } }
+    }
+    $nuevas = @(Add-DependenciasPorAlcance $nuevas $previas)
+    # Todas las fichas se comprueban antes de escribir la primera: un bloque no queda a medias por una ficha ya existente.
+    if (-not $Simular) {
+        foreach ($t in $nuevas) {
+            if (Test-Path -LiteralPath (Join-Path $Repo "docs\tareas\$($t.id).md")) { Stop-Plan "ya existe docs/tareas/$($t.id).md y la tarea no esta en la cola; no se pisa." }
+        }
+    }
 
     $creadas = 0; $paraEmilio = 0
     foreach ($t in $nuevas) {
-        $esEmilio = ("$($t.dueno)" -ceq 'emilio' -or "$($t.delicado)" -ceq 'si')
+        $esEmilio = ("$($t.dueno)" -ceq 'emilio' -or "$($t.delicado)" -ceq 'si' -or $riesgoBloque -ceq 'alto')
         $dueno = if ($esEmilio) { 'emilio' } else { "$($t.dueno)" }
         $delicado = if ($esEmilio) { 'si' } else { 'no' }
         $estado = if ($esEmilio) { 'parada' } else { 'pendiente' }
