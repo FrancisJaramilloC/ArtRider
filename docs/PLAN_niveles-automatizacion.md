@@ -35,3 +35,9 @@ Cada bloque es un PR unido con squash: se deshace con `git revert` del commit en
 - `scripts/programar-nocturno.ps1`: solo imprime los comandos para programar y desprogramar. No registra nada.
 - Todo en `-Simular` sin escribir ni llamar modelos; pruebas en `scripts/pruebas/probar-bucle.ps1`, en 5.1 y en 7.
 - Reversión: `git revert` del commit de squash del PR.
+
+## Bloque 4: coordinación y bucle de Claude (2026-12-06)
+
+- Se construye la coordinación: la toma de tareas comprueba, dentro del candado de la cola, que el alcance y la rama no choquen con ninguna tarea activa de cualquier dueño (`-RaizFichas`). Pruebas en `scripts/pruebas/probar-coordinacion.ps1`.
+- `bucle-claude.ps1` no se implementa: la razón y los pasos para activarlo están en `docs/propuestas/bucle-claude.md`.
+- Reversión: `git revert` del commit de squash del PR.

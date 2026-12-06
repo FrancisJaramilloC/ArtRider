@@ -71,7 +71,7 @@ try {
     function Get-Worktree($Tarea) { Join-Path $Trabajos ($Tarea.Rama -replace '/', '-') }
     function Get-Ficha($Tarea) { Join-Path $Repo $Tarea.Tarea }
 
-    $pasos = New-PasosCola $Cola $RutaParar 'codex'
+    $pasos = New-PasosCola $Cola $RutaParar 'codex' $Repo
     $pasos.Ficha = { param($t) Find-SecretoEnTexto ([IO.File]::ReadAllText((Get-Ficha $t))) }
     $pasos.Ejecutar = {
         param($t, $minutos)
