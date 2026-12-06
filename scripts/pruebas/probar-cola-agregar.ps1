@@ -57,6 +57,14 @@ try {
     Assert-Igual 0 $r.Codigo 'simulacion sale con 0'
     Assert-Igual $antes ([IO.File]::ReadAllText($cola)) 'simulacion no escribe'
 
+    # Un salto de linea o una barra vertical en un campo no cuela filas extra (llamada directa a la funcion).
+    $lanzo = $false
+    try { Add-TareaCola -Ruta $cola -Id "zz`n" -Tarea 'docs/tareas/zz.md' -Dueno codex -Delicado no -Rama 'chore/zz' } catch { $lanzo = $true }
+    Assert-Igual 'True' $lanzo 'rechaza un id con salto de linea'
+    $lanzo = $false
+    try { Add-TareaCola -Ruta $cola -Id 'zy' -Tarea 'docs/tareas/zy.md|x' -Dueno codex -Delicado no -Rama 'chore/zy' } catch { $lanzo = $true }
+    Assert-Igual 'True' $lanzo 'rechaza una barra vertical en la ficha'
+
     # Cola sin filas: la fila entra bajo la cabecera.
     [IO.File]::WriteAllText($cola, $cabecera + "`r`npie`r`n", $utf8)
     $r = Invoke-Cola ($base + @('-Id', 'e', '-Ficha', 'docs/tareas/e.md', '-Dueno', 'claude', '-Delicado', 'no', '-Rama', 'fix/e'))

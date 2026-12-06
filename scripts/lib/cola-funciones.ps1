@@ -229,6 +229,9 @@ function Add-TareaCola {
         [int]$EsperaSeg = 15
     )
     if (@('si', 'no') -cnotcontains $Delicado) { throw "Cola: delicado debe ser 'si' o 'no'." }
+    foreach ($campo in @($Id, $Tarea, $Dueno, $Delicado, $Estado, $Rama)) {
+        if ($campo -match '[\r\n|]') { throw 'Cola: un campo de la fila trae salto de linea o barra vertical.' }
+    }
     if (-not $Estado) { $Estado = 'pendiente' }
     Invoke-ConCandadoCola $Ruta $EsperaSeg {
         $lineas = (Read-TextoReintento $Ruta).Split("`n")
