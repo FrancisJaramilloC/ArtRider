@@ -104,6 +104,12 @@ function Test-ArchivosEnAlcance([string[]]$Archivos, $Alcance) {
     return $true
 }
 
+# Entre los PR abiertos de una rama, el unico valido: del mismo repositorio, base develop y cabeza igual al SHA evaluado.
+function Select-PrPropio($Prs, [string]$Sha) {
+    if (-not $Sha) { return $null }
+    return (@($Prs | Where-Object { $_ -and -not $_.isCrossRepository -and $_.baseRefName -ceq 'develop' -and $_.headRefOid -ceq $Sha }) | Select-Object -First 1)
+}
+
 # El informe local vale solo si su ultima linea es LIMPIO y su "Commit:" es el SHA exacto que se va a unir.
 function Test-InformeLimpioDelCommit([string]$Texto, [string]$Sha) {
     if (-not $Texto -or -not $Sha) { return $false }

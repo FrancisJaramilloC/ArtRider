@@ -74,6 +74,24 @@ function Step-RetomarRevision($Fila) {
     return $r
 }
 
+# verificar.ps1 sobre la union de prueba rama + develop (sin commit); siempre se deshace. Un conflicto cuenta como rojo.
+function Step-VerificarConDevelop([string]$Wt) {
+    $c = $script:Ctx
+    $ok = $false
+    git -C $Wt merge --no-commit --no-ff origin/develop 2>&1 | Out-Null
+    $fusion = ($LASTEXITCODE -eq 0)
+    try {
+        if ($fusion) {
+            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $c.Scripts 'verificar.ps1') -Raiz $Wt 2>&1 | Out-Null
+            $ok = ($LASTEXITCODE -eq 0)
+        }
+    } finally {
+        git -C $Wt merge --abort 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { git -C $Wt reset --hard HEAD 2>&1 | Out-Null }
+    }
+    return $ok
+}
+
 # Reune todo lo que Test-CondicionesUnion necesita de un PR "en PR". Nunca une.
 function Step-EvaluarUnion($Fila) {
     $c = $script:Ctx
@@ -87,7 +105,7 @@ function Step-EvaluarUnion($Fila) {
         $ctx.VeredictoLimpio = [bool](Test-InformeLimpioDelCommit ([IO.File]::ReadAllText($informe)) $sha)
     }
     $json = gh pr list --head $Fila.Rama --state open --json number,headRefOid,isCrossRepository,baseRefName 2>$null | ConvertFrom-Json
-    $propio = @($json | Where-Object { -not $_.isCrossRepository -and $_.baseRefName -ceq 'develop' -and $sha -and $_.headRefOid -ceq $sha }) | Select-Object -First 1
+    $propio = Select-PrPropio $json $sha
     if ($propio) { $pr = "$($propio.number)"; $ctx.PrCoincide = $true }
     $ficha = if (Test-Path -LiteralPath (Get-RutaFicha $Fila)) { [IO.File]::ReadAllText((Get-RutaFicha $Fila)) } else { '' }
     $ctx.Alcance = @(Get-AlcanceFicha (Get-RutaFicha $Fila))
@@ -100,8 +118,7 @@ function Step-EvaluarUnion($Fila) {
         $ctx.DiffLineas = Get-LineasDiff @(git -C $wt diff --numstat --no-renames origin/develop...HEAD)
         $diff = (git -C $wt diff origin/develop...HEAD) -join "`n"
         $ctx.Secreto = (@(Find-Secreto $diff).Count -gt 0) -or (@(Find-SecretoEnTexto $ficha).Count -gt 0)
-        $v = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $c.Scripts 'verificar.ps1') -Raiz $wt 2>&1 | Out-String
-        $ctx.VerificarOk = ($LASTEXITCODE -eq 0)
+        $ctx.VerificarOk = Step-VerificarConDevelop $wt
         # Si la ficha pide prueba en el telefono y el emulador esta encendido en el ciclo, se prueba la rama (2 = no se puede probar: no bloquea).
         if ($ctx.VerificarOk -and $c.ConEmulador -and (Get-CampoFicha $ficha 'Prueba en iPhone necesaria') -ceq 'si') {
             $e = Invoke-Hijo 'probar-emulador.ps1' @('-SinAvisar', '-Raiz', $wt)
@@ -122,6 +139,9 @@ function Step-Unir($Fila, $Info) {
         # Justo antes de unir se vuelve a comprobar que el PR sigue en el commit evaluado y apunta a develop.
         $vivo = gh pr view $Info.Pr --json headRefOid,baseRefName,state 2>$null | ConvertFrom-Json
         if (-not $vivo -or $vivo.state -cne 'OPEN' -or $vivo.baseRefName -cne 'develop' -or $vivo.headRefOid -cne $Info.Sha) { return @{ Unido = $false; Motivo = 'el PR cambio despues de evaluarlo' } }
+        # unir-pr.ps1 exige que HEAD del worktree sea la cabeza del PR y une con --match-head-commit: aqui se exige ademas que sea el SHA evaluado.
+        $headLocal = "$(git -C $Info.Worktree rev-parse HEAD 2>$null)".Trim()
+        if (-not $Info.Sha -or $headLocal -cne $Info.Sha) { return @{ Unido = $false; Motivo = 'el worktree ya no esta en el commit evaluado' } }
         $h = Invoke-Hijo 'unir-pr.ps1' @('-Pr', $Info.Pr, '-Informe', $Info.Informe, '-Raiz', $Info.Worktree)
         $motivo = (($h.Salida -split "`r?`n") | Where-Object { $_ -match '^NO SE UNE' } | Select-Object -First 1)
         return @{ Unido = ($h.Codigo -eq 0); Motivo = "$motivo" }

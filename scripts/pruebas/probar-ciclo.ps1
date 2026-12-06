@@ -55,6 +55,24 @@ foreach ($ruta in 'artrider-mobile/src/screens/chat/ChatScreen.tsx', 'artrider-m
 Assert-Igual 'True' (Test-ArchivosEnAlcance @('a/b/c.ts') @('a/b')) 'dentro del alcance'
 Assert-Igual 'False' (Test-ArchivosEnAlcance @('a/bc/c.ts') @('a/b')) 'a/bc no esta dentro de a/b'
 Assert-Igual 'False' (Test-ArchivosEnAlcance @('a/b/c.ts') $null) 'sin alcance: no'
+$prs = @([pscustomobject]@{ number = 1; isCrossRepository = $false; baseRefName = 'main'; headRefOid = ('a' * 40) },
+    [pscustomobject]@{ number = 2; isCrossRepository = $true; baseRefName = 'develop'; headRefOid = ('a' * 40) },
+    [pscustomobject]@{ number = 3; isCrossRepository = $false; baseRefName = 'develop'; headRefOid = ('b' * 40) },
+    [pscustomobject]@{ number = 4; isCrossRepository = $false; baseRefName = 'develop'; headRefOid = ('a' * 40) })
+Assert-Igual 4 (Select-PrPropio $prs ('a' * 40)).number 'solo vale el PR propio, a develop y con el mismo SHA'
+Assert-Igual 'True' ($null -eq (Select-PrPropio $prs ('c' * 40))) 'ningun PR con otro SHA'
+Assert-Igual 'True' ($null -eq (Select-PrPropio $prs '')) 'sin SHA no hay PR'
+Assert-Igual 'True' ($null -eq (Select-PrPropio @($prs[0]) ('a' * 40))) 'un PR hacia main no vale'
+
+# Espera hasta el proximo limite: minimo 60 s, tope 3600 s, por defecto sin limites.
+$e = New-EstadoCiclo
+Assert-Igual 1234 (Get-EsperaSeg $e $ahora0 1234) 'sin limites: la espera por defecto'
+$e.ReanudarCodex = $ahora0.AddSeconds(10).ToString('s')
+Assert-Igual 60 (Get-EsperaSeg $e $ahora0 1234) 'minimo 60 s'
+$e.ReanudarCodex = $ahora0.AddHours(5).ToString('s'); $e.ReanudarClaude = $ahora0.AddMinutes(20).ToString('s')
+Assert-Igual 1200 (Get-EsperaSeg $e $ahora0 1234) 'toma el limite mas cercano'
+$e.ReanudarClaude = ''; Assert-Igual 3600 (Get-EsperaSeg $e $ahora0 1234) 'tope de 3600 s'
+
 # Informe LIMPIO ligado al commit exacto.
 $shaA = 'a' * 40; $shaB = 'b' * 40
 $inf = "## Revision`n- nada`nVerificacion: OK`nCommit: $shaA`nRevisor: revisor`nVEREDICTO: LIMPIO`n"
