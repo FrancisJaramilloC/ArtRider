@@ -26,3 +26,12 @@ Fecha: 2026-12-05. Todo queda apagado por defecto: nada se registra ni se activa
 ## Reversión
 
 Cada bloque es un PR unido con squash: se deshace con `git revert` del commit en una rama nueva.
+
+## Bloque 3: bucle de Codex (2026-12-06)
+
+- Corrige antes los dos hallazgos medios del PR #38: la ficha de `-Tarea` pasa por el detector de secretos y el informe local no guarda la respuesta del modelo sin limpiar.
+- `scripts/bucle-codex.ps1`: toma de la cola la primera tarea `pendiente` con dueño `codex` y no delicada, la ejecuta con `tarea-codex.ps1`, hace el commit por rutas explícitas en el worktree, la revisa con `revisar-rama.ps1` y solo si da LIMPIO la publica con `publicar-rama.ps1`. Actualiza la cola y avisa por Discord. Termina en PR abierto: no une.
+- `-Unir` existe pero está apagado: si se pasa, el bucle se detiene. La unión la hace Emilio con `unir-pr.ps1`.
+- `scripts/programar-nocturno.ps1`: solo imprime los comandos para programar y desprogramar. No registra nada.
+- Todo en `-Simular` sin escribir ni llamar modelos; pruebas en `scripts/pruebas/probar-bucle.ps1`, en 5.1 y en 7.
+- Reversión: `git revert` del commit de squash del PR.
