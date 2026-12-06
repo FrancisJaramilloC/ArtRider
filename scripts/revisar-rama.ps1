@@ -27,12 +27,12 @@ function Stop-Revision([string]$Mensaje, [int]$Codigo = 1) { Write-Output "REVIS
 function Save-Informe([string]$Cuerpo, [string]$Veredicto, [string]$Tokens) {
     $ruta = Get-RutaInforme $Repo $Rama
     [IO.Directory]::CreateDirectory((Split-Path -Parent $ruta)) | Out-Null
-    $limpio = ($Cuerpo -replace '(?m)^\s*VEREDICTO:.*$', '').Trim()
-    $texto = @($limpio, '', "Commit: $sha", "Revisor: $revisor", "Tokens: $Tokens", '', "VEREDICTO: $Veredicto") -join "`n"
-    [IO.File]::WriteAllText($ruta, $texto + "`n", $Utf8)
+    [IO.File]::WriteAllText($ruta, (Format-InformeRevision $Cuerpo $Veredicto $sha $revisor $Tokens), $Utf8)
     Write-Output "REVISION: $Veredicto | revisor $revisor | $Tokens"
     Write-Output "Informe: docs/informes-locales/$(Split-Path -Leaf $ruta)"
 }
+
+if ($Tarea -and -not (Test-Path -LiteralPath $Tarea -PathType Leaf)) { Stop-Revision 'la ficha o el plan indicado con -Tarea no existe.' }
 
 try {
     $sha = Get-ShaRama $Raiz $Rama -PermitirCambios:$Simular
@@ -58,9 +58,11 @@ if ($Simular) {
 if (-not $archivos.Count) { Stop-Revision 'la rama no tiene cambios contra develop.' }
 
 try { $diff = Get-DiffRama $Raiz } catch { Stop-Revision $_.Exception.Message }
-$secretos = @(Find-Secreto $diff) + @(Find-ArchivoSensible $archivos)
+# La ficha tambien va en el prompt: se revisa entera antes de gastar modelo.
+$plan = if ($Tarea) { [IO.File]::ReadAllText((Resolve-Path -LiteralPath $Tarea).Path) } else { '(sin ficha ni plan)' }
+$secretos = @(Find-Secreto $diff) + @(Find-ArchivoSensible $archivos) + @(Find-SecretoEnTexto $plan | ForEach-Object { "$_ (en la ficha)" })
 if ($secretos.Count) {
-    Save-Informe "- [alta] posible secreto en el diff: $($secretos -join ', '). No se envio a ningun modelo." 'BLOQUEA' 'sin modelo'
+    Save-Informe "- [alta] posible secreto en el diff o en la ficha: $($secretos -join ', '). No se envio a ningun modelo." 'BLOQUEA' 'sin modelo'
     Stop-Revision 'SECRETO en el diff.' 2
 }
 if ($diff.Length -gt $MaximoDiff) {
@@ -81,7 +83,6 @@ $cabecera = $Matches[1]
 $instrucciones = $Matches[2]
 if ($cabecera -notmatch '(?m)^model:\s*([a-z0-9-]+)\s*$') { Stop-Revision "$revisor no declara modelo." }
 $modelo = $Matches[1]
-$plan = if ($Tarea -and (Test-Path -LiteralPath $Tarea)) { [IO.File]::ReadAllText((Resolve-Path -LiteralPath $Tarea).Path) } else { '(sin ficha ni plan)' }
 
 $prompt = @"
 $instrucciones

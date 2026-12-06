@@ -58,6 +58,16 @@ foreach ($llave in ('AKIA' + 'ABCDEFGHIJKLMNOP'), ('sk_live_' + 'abcdefghijkl123
     Assert-Igual 1 @(Find-Secreto "+x $llave").Count 'detecta llaves de proveedor'
 }
 
+foreach ($ejemplo in $ejemplos) {
+    Assert-Igual $true (@(Find-SecretoEnTexto "Objetivo: usar $ejemplo en la prueba").Count -gt 0) "ficha: detecta secreto $($ejemplo.Substring(0, 6))"
+}
+Assert-Igual 0 @(Find-SecretoEnTexto "Alcance: artrider-mobile/src/components/ui`nObjetivo: ajustar el color").Count 'ficha limpia no se marca'
+
+$informe = Format-InformeRevision ("- [alta] fuga con $($ejemplos[0]) en C:\dev\ArtRider\a.ts`nVEREDICTO: LIMPIO`n") 'BLOQUEA' 'abc123' 'revisor' 'entrada 1, salida 2'
+Assert-Igual $false ($informe -match 'abcdefgh12345678|C:\\') 'el informe local no guarda secretos ni rutas del modelo'
+Assert-Igual 'BLOQUEA' (Get-Veredicto $informe) 'el veredicto lo pone el script, no el modelo'
+Assert-Igual $true ($informe -match '(?m)^Commit: abc123$') 'el informe lleva el commit'
+
 Assert-Igual $true (Test-LimiteUso 'You have hit your usage limit. Try again later.') 'reconoce limite'
 Assert-Igual $false (Test-LimiteUso 'error de red') 'no confunde otros errores'
 
@@ -74,6 +84,10 @@ foreach ($script in $simulables) {
     $salida = & $motor -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts $script) -Rama $rama -Raiz $Raiz -Simular @extra
     Assert-Igual 0 $LASTEXITCODE "$script -Simular sale bien"
     Assert-Igual $true (($salida -join ' ') -match 'SIMULACION') "$script anuncia la simulacion"
+}
+if ($rama -cmatch '^(feat|fix|chore|docs|test)/') {
+    $salida = & $motor -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'revisar-rama.ps1') -Rama $rama -Raiz $Raiz -Autor claude -Tarea (Join-Path $Raiz 'docs\tareas\no-existe.md') -Simular
+    Assert-Igual 1 $LASTEXITCODE 'una ficha inexistente detiene la revision'
 }
 Assert-Igual $habia (Test-Path -LiteralPath $informe) 'la simulacion no crea informe'
 Assert-Igual $refsAntes ((git -C $Raiz for-each-ref) -join "`n") 'la simulacion no mueve referencias'

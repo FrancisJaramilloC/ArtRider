@@ -51,9 +51,21 @@ function Select-Revisor {
 # Devuelve los tipos de secreto presentes en las lineas AGREGADAS de un diff (nunca el valor).
 function Find-Secreto([string]$Diff) {
     $agregado = ($Diff.Split("`n") | Where-Object { $_.StartsWith('+') -and -not $_.StartsWith('+++ ') }) -join "`n"
+    Find-SecretoEnTexto $agregado
+}
+
+# Igual que Find-Secreto, pero sobre un texto completo (una ficha, un plan): no filtra por lineas '+'.
+function Find-SecretoEnTexto([string]$Texto) {
     foreach ($nombre in $script:PatronesSecreto.Keys) {
-        if ($agregado -cmatch $script:PatronesSecreto[$nombre]) { $nombre }
+        if ($Texto -cmatch $script:PatronesSecreto[$nombre]) { $nombre }
     }
+}
+
+# Texto del informe local: la respuesta del modelo pasa por ConvertTo-TextoPublico antes de guardarse
+# y el veredicto final lo pone el script, nunca el modelo.
+function Format-InformeRevision([string]$Cuerpo, [string]$Veredicto, [string]$Sha, [string]$Revisor, [string]$Tokens) {
+    $limpio = (ConvertTo-TextoPublico ($Cuerpo -replace '(?m)^\s*VEREDICTO:.*$', '')).Trim()
+    return (@($limpio, '', "Commit: $Sha", "Revisor: $Revisor", "Tokens: $Tokens", '', "VEREDICTO: $Veredicto") -join "`n") + "`n"
 }
 
 # Archivos de entorno o de llaves: no se publican ni se mandan a un modelo.
