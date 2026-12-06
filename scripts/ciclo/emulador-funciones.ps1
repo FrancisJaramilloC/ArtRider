@@ -14,8 +14,10 @@ function Get-FaltantesEmulador([string]$Sdk, [string]$Avd) {
     if (-not $Sdk) { return @('SDK de Android (Android Studio o herramientas de linea de comandos)') }
     if (-not (Test-Path -LiteralPath (Join-Path $Sdk 'platform-tools\adb.exe'))) { $falta += 'adb (platform-tools)' }
     if (-not (Test-Path -LiteralPath (Join-Path $Sdk 'emulator\emulator.exe'))) { $falta += 'emulator' }
-    $dirAvd = Join-Path $env:USERPROFILE ".android\avd\$Avd.ini"
-    if (-not (Test-Path -LiteralPath $dirAvd)) { $falta += "AVD '$Avd'" }
+    $carpetaAvd = if ($env:ANDROID_AVD_HOME) { $env:ANDROID_AVD_HOME }
+        elseif ($env:ANDROID_USER_HOME) { Join-Path $env:ANDROID_USER_HOME 'avd' }
+        else { Join-Path $env:USERPROFILE '.android\avd' }
+    if (-not (Test-Path -LiteralPath (Join-Path $carpetaAvd "$Avd.ini"))) { $falta += "AVD '$Avd'" }
     return $falta
 }
 

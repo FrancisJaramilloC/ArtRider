@@ -48,22 +48,28 @@ Assert-Igual 'web' $m.Modo 'pidio web: web'
 # SDK inexistente: lo dice.
 Assert-Igual 'False' ((Get-FaltantesEmulador '' 'X').Count -eq 0) 'sin SDK falta algo'
 
-# El script en simulacion no arranca nada y sale con 0; con la RAM exigida imposible, cae al alterno o a ninguno.
-$salida = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'probar-emulador.ps1') -Simular -RamMinimaLibreMB 16384 -SinAvisar 2>&1 | Out-String
-Assert-Igual 0 $LASTEXITCODE 'simulacion sale con 0'
-Assert-Igual 'True' ($salida -match 'SIMULACION' -and $salida -match 'Modo elegido: web') 'RAM exigida imposible: modo web en simulacion'
-$salida = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'probar-emulador.ps1') -Simular -RamMinimaLibreMB 16384 -SinAlterno -SinAvisar 2>&1 | Out-String
-Assert-Igual 'True' ($salida -match 'Modo elegido: ninguno') 'sin alterno y sin RAM: ninguno'
-
-# Pausar con -Simular no toca nada del emulador, pero crea la bandera local: se limpia al final.
-$raiz = Join-Path ([IO.Path]::GetTempPath()) ("emu-" + [Guid]::NewGuid().ToString('N'))
+# El script en simulacion no arranca nada y sale con 0. Se usa una raiz temporal limpia: no depende de la bandera real ni de la RAM del equipo.
+$raiz = Join-Path ([IO.Path]::GetTempPath()) ('emu-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $raiz | Out-Null
+$script = Join-Path $Scripts 'probar-emulador.ps1'
 try {
-    $null = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'probar-emulador.ps1') -Pausar -Simular -Raiz $raiz 2>&1
-    Assert-Igual 3 $LASTEXITCODE 'pausar sale con 3'
-    Assert-Igual 'True' (Test-PausaEmulador $raiz) 'pausar crea la bandera'
-    $null = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'probar-emulador.ps1') -Simular -Raiz $raiz -SinAvisar 2>&1
-    $null = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Scripts 'probar-emulador.ps1') -Reanudar -Raiz $raiz 2>&1
+    $salida = & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Simular -Raiz $raiz -RamMinimaLibreMB 16384 -MemoriaMB 3072 -SinAvisar 2>&1 | Out-String
+    Assert-Igual 0 $LASTEXITCODE 'simulacion sale con 0'
+    Assert-Igual 'True' ($salida -match 'SIMULACION' -and $salida -match 'Modo elegido: (web|ninguno|emulador)') 'la simulacion informa el modo'
+    $salida = & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Simular -Raiz $raiz -RamMinimaLibreMB 16384 -SinAlterno -SinAvisar 2>&1 | Out-String
+    Assert-Igual 'False' ($salida -match 'Modo elegido: web') 'sin alterno, nunca web'
+
+    # -Pausar con -Simular no escribe nada.
+    $null = & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Pausar -Simular -Raiz $raiz 2>&1
+    Assert-Igual 3 $LASTEXITCODE 'pausar simulado sale con 3'
+    Assert-Igual 'False' (Test-PausaEmulador $raiz) 'pausar simulado no crea la bandera'
+
+    # Con la bandera puesta, ni emulador ni alterno: la simulacion lo dice.
+    New-Item -ItemType Directory -Force (Join-Path $raiz 'docs\informes-locales') | Out-Null
+    [IO.File]::WriteAllText((Get-RutaPausaEmulador $raiz), 'x')
+    $salida = & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Simular -Raiz $raiz -SinAvisar 2>&1 | Out-String
+    Assert-Igual 'True' ($salida -match 'Modo elegido: ninguno' -and $salida -match 'pausa: True') 'con la bandera: ninguno por pausa'
+    $null = & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Reanudar -Raiz $raiz 2>&1
     Assert-Igual 'False' (Test-PausaEmulador $raiz) 'reanudar borra la bandera'
 } finally { Remove-Item -LiteralPath $raiz -Recurse -Force -ErrorAction SilentlyContinue }
 

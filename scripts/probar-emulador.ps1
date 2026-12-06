@@ -9,7 +9,7 @@
 # esperado -> captura en docs\informes-locales\emulador-humo.png -> avisa por Discord -> apaga todo.
 # Topes: -MaxMinutos (total), -RamMinimaLibreMB (no arranca por debajo), -Nucleos y -MemoriaMB del emulador.
 # Salida: 0 OK | 1 fallo de la prueba | 2 no se puede probar (ni emulador ni plan alterno) | 3 pausado.
-# No instala nada. Si falta algo, lo dice con el paso exacto (ver docs\propuestas\ciclo-continuo.md, Fase 1).
+# No instala nada por su cuenta (solo expo start --android instala Expo Go en el emulador si falta). Si falta algo, lo dice con el paso exacto (ver docs\propuestas\ciclo-continuo.md, Fase 1).
 param(
     [ValidateSet('auto', 'emulador', 'web')][string]$Modo = 'auto',
     [string]$Avd = 'Pixel6_API34',
@@ -63,9 +63,10 @@ function Exit-Prueba([int]$Codigo, [string]$Linea, [string]$Nivel = 'info') {
 function Test-AgotadoTiempo { return ($Reloj.Elapsed.TotalMinutes -ge $MaxMinutos) }
 
 if ($Pausar) {
+    if ($Simular) { Write-Output 'SIMULACION: se crearia PAUSAR-EMULADOR y se apagaria el emulador propio; no se escribio nada.'; exit 3 }
     New-Item -ItemType Directory -Force $Informes | Out-Null
     [IO.File]::WriteAllText((Get-RutaPausaEmulador $Repo), "pausado $(Get-Date -Format s)`n")
-    if (-not $Simular) { Stop-Emulador }
+    Stop-Emulador
     Write-Output 'EMULADOR: pausado (existe docs\informes-locales\PAUSAR-EMULADOR); no arrancara hasta -Reanudar.'
     exit 3
 }
@@ -104,12 +105,18 @@ if ($decision.Modo -eq 'ninguno') {
 # --- Plan alterno: Playwright con Expo web, solo pantallas publicas ---
 if ($decision.Modo -eq 'web') {
     Write-Output "EMULADOR: usando el plan alterno ($($decision.Motivo))."
-    Push-Location $Movil
-    try {
-        $salida = & pnpm.cmd exec playwright test --project=publico-pixel-7 --reporter=line 2>&1 | Out-String
-        $codigoPw = $LASTEXITCODE
-    } finally { Pop-Location }
+    New-Item -ItemType Directory -Force $Informes | Out-Null
+    $logPw = Join-Path $Informes 'emulador-playwright.log'
+    $procPw = Start-Process -FilePath 'pnpm.cmd' -ArgumentList @('exec', 'playwright', 'test', '--project=publico-pixel-7', '--reporter=line') `
+        -WorkingDirectory $Movil -WindowStyle Hidden -PassThru -RedirectStandardOutput $logPw -RedirectStandardError "$logPw.err"
+    # El tope -MaxMinutos tambien vale aqui: si se agota, se mata el arbol de procesos (pnpm, node, navegador).
+    if (-not $procPw.WaitForExit([int]($MaxMinutos * 60 * 1000))) {
+        Stop-Arbol $procPw.Id
+        Exit-Prueba 1 "PRUEBA: FALLO | Playwright supero los $MaxMinutos min y se detuvo" 'alerta'
+    }
+    $codigoPw = $procPw.ExitCode
     if ($codigoPw -eq 0) { Exit-Prueba 0 'PRUEBA: OK | Playwright publico-pixel-7 (Expo web)' }
+    $salida = if (Test-Path -LiteralPath $logPw) { [IO.File]::ReadAllText($logPw) } else { '' }
     $cola = (($salida -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -Last 6) -join ' / '
     Exit-Prueba 1 "PRUEBA: FALLO | Playwright publico-pixel-7: $cola" 'alerta'
 }
