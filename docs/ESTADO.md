@@ -6,6 +6,7 @@ Actualizado: 2026-12-05. Repositorio público: sin secretos ni datos de usuarios
 - **Pendientes del flujo:** ~~primer lanzamiento real de Codex~~ (hecho: `tarea-codex.ps1` ya se ejecutó de verdad; `mintouch-collapsible` unida en el PR #35); `unir-pr.ps1` necesita `-Raiz` con `powershell -File` en PowerShell 5.1; comentario antiguo sobre alcances en `scripts/tarea-codex.ps1`; hallazgos menores de la revisión del #28; usar `origin/develop` en los revisores; tildes y formato de «Subagentes» y «Modelo» en `CLAUDE.md`; registrar como decisión el agente `programador` y la elección de modelo.
 - **Bug de PowerShell 5.1 (PR #34, corregido):** `Select-Object -First 1` sobre `git rev-parse` dejaba `$LASTEXITCODE` en -1 y el lanzador paraba al leer el HEAD base. Sin prueba automática para `scripts/`.
 - **Notion:** sin actualizar para los PR #34 y #35 (el espacio agotó los bloques gratuitos).
+- **Niveles de automatización (2 y 3):** bloque 1 (cola y candados, PR #37) y bloque 2 (`revisar-rama.ps1` y `publicar-rama.ps1`, PR #38) con revisión Opus LIMPIO, **sin unir**. Los bloques 3 y 4 esperan esa unión; el encargo del 4 llegó cortado. Nada está activado ni programado. Plan: `docs/PLAN_niveles-automatizacion.md` (en el PR #37). Quedan hallazgos menores anotados en los comentarios de ambos PR; los dos medios del #38 (la ficha `-Tarea` no pasa por el detector de secretos y el informe local guarda la salida cruda) se corrigen en el bloque 3.
 - **Hecho y unido:** 0.1 flujo automático (PR #22, incluye el contenido de los PR #20 y #21). Configuración final aplicada (165 pruebas de candados) y tareas diarias creadas y probadas.
 - **0.2 parcial:** pruebas de lógica pura hechas; faltan las de RLS (A4).
 - **1.0:** el respaldo antes de cada cambio ya está en `aplicar-sql.ps1` (esquemas `public` y `auth`) y `desplegar-funcion.ps1`. Sin probar contra el servidor real (A3). No cubre Storage ni hace volcados periódicos. Proyecto de desarrollo aparte: sin decidir (A6).
@@ -17,6 +18,19 @@ Actualizado: 2026-12-05. Repositorio público: sin secretos ni datos de usuarios
 - **Siguiente paso:** sesión nueva. 1.3 necesita decidir qué pasa con la web al apagar las llaves legacy y pruebas en iPhone; mientras tanto se puede avanzar el nivel 2.
 
 ## Pendientes de Emilio
+
+### A12. Unir los PR #37 y #38 y completar el encargo
+Dónde: terminal en `C:\dev\ArtRider`. Los informes están en `docs\informes-locales\` (locales).
+```powershell
+git switch feat/cola-y-avisos
+powershell -NoProfile -File scripts\unir-pr.ps1 -Pr 37 -Informe docs\informes-locales\feat-cola-y-avisos.md -Raiz C:\dev\ArtRider
+git switch feat/publicar-y-revisar
+powershell -NoProfile -File scripts\unir-pr.ps1 -Pr 38 -Informe docs\informes-locales\feat-publicar-y-revisar.md -Raiz C:\dev\ArtRider
+git switch develop
+git pull --ff-only
+```
+Comprobar y pegar: las dos líneas «PR #… unido». Revertir: `git revert` del commit de squash en una rama nueva.
+Además: reenviar el final del encargo (se corta en «compara el alcance de cada ficha antes de»), indicar dónde están los «pendientes 5 y 6» y revisar `docs/propuestas/avisar-discord.md` (llega con el #37).
 
 ### A11. Borrar la carpeta sobrante del worktree `fix-mintouch-collapsible`
 Git ya lo dio de baja; quedó solo `artrider-mobile\node_modules` y el candado de seguridad no deja a Claude borrarla.
