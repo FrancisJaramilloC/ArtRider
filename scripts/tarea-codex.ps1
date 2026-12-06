@@ -190,7 +190,8 @@ try {
     cmd /d /c "git worktree add -b $Rama `"$destino`" origin/develop 2>&1" | Out-Null
     if ($LASTEXITCODE -ne 0) { Stop-Tarea 'FALLO' @('No se pudo crear el worktree (la rama ya existe?).') }
 } finally { Pop-Location }
-$baseSha = [string](cmd /d /c "git -C `"$destino`" rev-parse HEAD 2>&1" | Select-Object -First 1)
+# Sin "| Select-Object -First 1": en Windows PowerShell 5.1 corta el proceso nativo y deja $LASTEXITCODE en -1.
+$baseSha = git -C $destino rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { Stop-Tarea 'FALLO' @('No se pudo leer el HEAD base del worktree.') }
 
 Push-Location (Join-Path $destino 'artrider-mobile')
