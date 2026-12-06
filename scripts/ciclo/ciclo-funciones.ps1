@@ -89,11 +89,12 @@ function Test-ArchivoNoUnible([string]$Ruta, [string[]]$Capas) {
     return [bool](Test-RutaDelicada $r $Capas)
 }
 
-# $C: Unir, Parar, VeredictoLimpio, VerificarOk, Dueno, Delicado, Riesgo, Archivos, DiffLineas, LimiteDiff, Secreto,
+# $C: Unir, Parar, PrCoincide, VeredictoLimpio (informe LIMPIO del commit exacto), VerificarOk, Dueno, Delicado, Riesgo, Archivos, DiffLineas, LimiteDiff, Secreto,
 # DevelopSano, UnidosHoy, MaxUnidosDia, UnidosCorrida, MaxUnidosCorrida, Capas. Devuelve Ok y la lista de motivos que lo impiden.
 function Test-CondicionesUnion($C) {
     $m = @()
     if (-not $C.Unir) { $m += 'la bandera de union esta apagada' }
+    if (-not $C.PrCoincide) { $m += 'el PR no existe, viene de un fork o no coincide con el commit local' }
     if ($C.Parar) { $m += 'existe PARAR' }
     if (-not $C.VeredictoLimpio) { $m += 'el revisor no dio VEREDICTO: LIMPIO' }
     if (-not $C.VerificarOk) { $m += 'verificar.ps1 no esta en verde' }

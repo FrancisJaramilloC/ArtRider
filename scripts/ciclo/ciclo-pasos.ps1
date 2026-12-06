@@ -26,7 +26,7 @@ function Wait-Ciclo([int]$Segundos) {
     }
 }
 
-function Test-CicloActivo { return ($script:Ctx.SinBandera -or (Test-Path -LiteralPath $script:Ctx.RutaActivo)) }
+function Test-CicloActivo { return (Test-Path -LiteralPath $script:Ctx.RutaActivo) }
 
 # La tarea de Codex de punta a punta, con el motor ya probado (Invoke-UnaTareaBucle). No une.
 function Step-EjecutarCodex($Tarea) {
@@ -78,22 +78,27 @@ function Step-RetomarRevision($Fila) {
 function Step-EvaluarUnion($Fila) {
     $c = $script:Ctx
     $wt = Get-RamaWorktree $Fila
-    $ctx = @{ VeredictoLimpio = $false; VerificarOk = $false; Dueno = $Fila.Dueno; Delicado = $Fila.Delicado; Riesgo = ''; Archivos = @(); DiffLineas = 0; LimiteDiff = 0; Secreto = $true }
+    $ctx = @{ PrCoincide = $false; VeredictoLimpio = $false; VerificarOk = $false; Dueno = $Fila.Dueno; Delicado = $Fila.Delicado; Riesgo = ''; Archivos = @(); DiffLineas = 0; LimiteDiff = 0; Secreto = $true }
     $pr = ''
     $informe = Get-RutaInforme $c.Repo $Fila.Rama
+    # El PR y el informe se ligan al commit EXACTO del worktree: un PR ajeno con el mismo nombre de rama, un fork o un informe viejo no valen.
+    $sha = if (Test-Path -LiteralPath $wt) { "$(git -C $wt rev-parse HEAD 2>$null)".Trim() } else { '' }
     if (Test-Path -LiteralPath $informe) {
-        $ultima = ([IO.File]::ReadAllText($informe).Trim() -split "`n")[-1].Trim()
-        $ctx.VeredictoLimpio = ($ultima -ceq 'VEREDICTO: LIMPIO')
+        $texto = [IO.File]::ReadAllText($informe)
+        $ultima = ($texto.Trim() -split "`n")[-1].Trim()
+        $delCommit = ($texto -match '(?m)^Commit:s*([0-9a-f]{40})s*$') -and $sha -and ($Matches[1] -ceq $sha)
+        $ctx.VeredictoLimpio = ($ultima -ceq 'VEREDICTO: LIMPIO') -and [bool]$delCommit
     }
-    $json = gh pr list --head $Fila.Rama --state open --json number 2>$null | ConvertFrom-Json
-    if ($json) { $pr = "$(@($json)[0].number)" }
+    $json = gh pr list --head $Fila.Rama --state open --json number,headRefOid,isCrossRepository 2>$null | ConvertFrom-Json
+    $propio = @($json | Where-Object { -not $_.isCrossRepository -and $sha -and $_.headRefOid -ceq $sha }) | Select-Object -First 1
+    if ($propio) { $pr = "$($propio.number)"; $ctx.PrCoincide = $true }
     $ficha = if (Test-Path -LiteralPath (Get-RutaFicha $Fila)) { [IO.File]::ReadAllText((Get-RutaFicha $Fila)) } else { '' }
     $ctx.Riesgo = Get-CampoFicha $ficha 'Riesgo'
     $ctx.LimiteDiff = Get-LimiteDiffFicha $ficha
     if ($pr -and (Test-Path -LiteralPath $wt)) {
         git -C $wt fetch --quiet origin develop 2>&1 | Out-Null
-        $ctx.Archivos = @(git -C $wt -c core.quotepath=false diff --name-only origin/develop...HEAD)
-        $ctx.DiffLineas = Get-LineasDiff @(git -C $wt diff --numstat origin/develop...HEAD)
+        $ctx.Archivos = @(git -C $wt -c core.quotepath=false diff --name-only --no-renames origin/develop...HEAD)
+        $ctx.DiffLineas = Get-LineasDiff @(git -C $wt diff --numstat --no-renames origin/develop...HEAD)
         $diff = (git -C $wt diff origin/develop...HEAD) -join "`n"
         $ctx.Secreto = (@(Find-Secreto $diff).Count -gt 0) -or (@(Find-SecretoEnTexto $ficha).Count -gt 0)
         $v = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $c.Scripts 'verificar.ps1') -Raiz $wt 2>&1 | Out-String
@@ -126,6 +131,7 @@ function Step-DevelopSano {
     $c = $script:Ctx
     $wt = Join-Path $c.Trabajos '_ciclo-develop'
     git -C $c.Repo fetch --quiet origin develop 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { return $false }
     if (-not (Test-Path -LiteralPath $wt)) { git -C $c.Repo worktree add --detach $wt origin/develop 2>&1 | Out-Null }
     else { git -C $wt checkout --quiet --detach origin/develop 2>&1 | Out-Null }
     if ($LASTEXITCODE -ne 0) { return $false }

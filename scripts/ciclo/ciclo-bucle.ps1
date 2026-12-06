@@ -131,9 +131,19 @@ function Invoke-CicloContinuo($P, $S) {
         $candidata = $filas | Where-Object { $_.Estado -ceq 'en PR' -and @('codex', 'claude') -ccontains $_.Dueno -and $saltadas -cnotcontains $_.Id } | Select-Object -First 1
         if ($candidata) {
             if ($estado.UnidosHoy -lt $P.MaxUnidosDia -and $run.Unidos -lt $P.MaxUnidosCorrida -and $P.Unir) {
+                # develop se revalida antes de unir si la ultima comprobacion tiene mas de 15 minutos (puede romperse por otra via).
+                $vista = [datetime]::MinValue
+                if (-not $estado.UltimoDevelopSano -or -not [datetime]::TryParse("$($estado.UltimoDevelopSano)", [ref]$vista) -or ($ahora - $vista).TotalMinutes -gt 15) {
+                    $run.Sano = [bool](& $S.DevelopSano)
+                    if ($run.Sano) { $estado.UltimoDevelopSano = $ahora.ToString('s') }
+                }
                 $r = Invoke-IntentoUnion $P $S $estado $candidata $run
                 if ($r -cne 'unida') { $saltadas += $candidata.Id }
-                if ($r -ceq 'fallo') { $estado.FallosSeguidos = [int]$estado.FallosSeguidos + 1 }
+                if ($r -ceq 'fallo') {
+                    $estado.FallosSeguidos = [int]$estado.FallosSeguidos + 1
+                    if ($estado.FallosSeguidos -ge $P.MaxFallosSeguidos) { Set-Parada $estado $S "$($P.MaxFallosSeguidos) fallos seguidos" "$($P.MaxFallosSeguidos) fallos seguidos (ultimo: la union de $($candidata.Id)). El ciclo se detiene." }
+                }
+                if ($r -ceq 'parada') { Save-EstadoCiclo $P.RutaEstado $estado; continue }
                 $hechoAlgo = $true
             } elseif (-not $P.Unir) { $saltadas += $candidata.Id }
         }

@@ -21,7 +21,6 @@ param(
     [string]$Cola = '',
     [string]$Trabajos = 'C:\dev\ArtRider-worktrees',
     [switch]$ConEmulador,
-    [switch]$SinBandera,
     [switch]$Simular
 )
 
@@ -34,7 +33,7 @@ foreach ($f in 'lib\cola-funciones.ps1', 'lib\revision-funciones.ps1', 'lib\bucl
 }
 $Locales = Join-Path $Repo 'docs\informes-locales'
 $script:Ctx = @{
-    Repo = $Repo; Scripts = $DirectorioScript; Trabajos = $Trabajos; Cola = $Cola; Simular = [bool]$Simular; Unir = [bool]$Unir; SinBandera = [bool]$SinBandera; ConEmulador = [bool]$ConEmulador
+    Repo = $Repo; Scripts = $DirectorioScript; Trabajos = $Trabajos; Cola = $Cola; Simular = [bool]$Simular; Unir = [bool]$Unir; ConEmulador = [bool]$ConEmulador
     RutaParar = Join-Path $Repo 'docs\PARAR'; RutaActivo = Join-Path $Locales 'CICLO-ACTIVO'; RutaConsumo = Join-Path $Locales 'consumo-ciclo.csv'
     Inicio = Get-Date; UltimoPaso = Get-Date
 }

@@ -54,7 +54,7 @@ foreach ($ruta in 'artrider-mobile/src/screens/chat/ChatScreen.tsx', 'artrider-m
 
 # Condiciones de union: todo bien y cada condicion rota por separado.
 function New-Ctx([hashtable]$Cambios = @{}) {
-    $c = @{ Unir = $true; Parar = $false; VeredictoLimpio = $true; VerificarOk = $true; Dueno = 'codex'; Delicado = 'no'; Riesgo = 'bajo'
+    $c = @{ Unir = $true; Parar = $false; PrCoincide = $true; VeredictoLimpio = $true; VerificarOk = $true; Dueno = 'codex'; Delicado = 'no'; Riesgo = 'bajo'
         Archivos = @('artrider-mobile/src/screens/chat/ChatScreen.tsx'); DiffLineas = 10; LimiteDiff = 20; Secreto = $false; DevelopSano = $true
         UnidosHoy = 0; MaxUnidosDia = 6; UnidosCorrida = 0; MaxUnidosCorrida = 3; Capas = $capas }
     foreach ($k in $Cambios.Keys) { $c[$k] = $Cambios[$k] }
@@ -62,6 +62,7 @@ function New-Ctx([hashtable]$Cambios = @{}) {
 }
 Assert-Igual 'True' (Test-CondicionesUnion (New-Ctx)).Ok 'todo cumplido: se une'
 $rotas = @{
+    'PR no coincide' = @{ PrCoincide = $false }
     'bandera apagada' = @{ Unir = $false }; 'PARAR' = @{ Parar = $true }; 'sin veredicto' = @{ VeredictoLimpio = $false }
     'verificar rojo' = @{ VerificarOk = $false }; 'dueno emilio' = @{ Dueno = 'emilio' }; 'delicada' = @{ Delicado = 'si' }
     'riesgo medio' = @{ Riesgo = 'medio' }; 'sin riesgo' = @{ Riesgo = '' }; 'archivo de scripts' = @{ Archivos = @('scripts/x.ps1') }
@@ -136,7 +137,7 @@ function New-Pasos($W) {
             elseif ($tipo -ceq 'pr') { $t.Estado = 'en PR' } elseif ($tipo -ceq 'limite') { $t.Estado = 'parada' } else { $t.Estado = 'parada' }
             [pscustomobject]@{ Id = $t.Id; Tipo = $tipo; Estado = $t.Estado; Nota = $nota; Pr = '1' } }.GetNewClosure()
         Retomar = { param($t) $t.Estado = 'en PR'; [pscustomobject]@{ Id = $t.Id; Tipo = 'pr'; Estado = 'en PR'; Nota = ''; Pr = '1' } }.GetNewClosure()
-        EvaluarUnion = { param($t) @{ Pr = '7'; Ctx = @{ VeredictoLimpio = $true; VerificarOk = $true; Dueno = $t.Dueno; Delicado = $t.Delicado; Riesgo = 'bajo'
+        EvaluarUnion = { param($t) @{ Pr = '7'; Ctx = @{ PrCoincide = $true; VeredictoLimpio = $true; VerificarOk = $true; Dueno = $t.Dueno; Delicado = $t.Delicado; Riesgo = 'bajo'
             Archivos = @('artrider-mobile/src/x.tsx'); DiffLineas = 5; LimiteDiff = 20; Secreto = $false } } }.GetNewClosure()
         Unir = { param($t, $info) $W.Unidas += $t.Id; @{ Unido = $true; Motivo = '' } }.GetNewClosure()
         DevelopSano = { $W.Sano }.GetNewClosure()
@@ -281,7 +282,7 @@ Assert-Igual 'v1' ($w.Unidas -join ',') '16: la retoma, la revisa y la une'
 # 17. Un PR en cola con un archivo que no se une solo se queda para Emilio.
 $w = New-Mundo @((New-Fila 'n1' 'en PR'))
 $p = New-Pasos $w
-$p.EvaluarUnion = { param($t) @{ Pr = '9'; Ctx = @{ VeredictoLimpio = $true; VerificarOk = $true; Dueno = 'codex'; Delicado = 'no'; Riesgo = 'bajo'; Archivos = @('scripts/x.ps1'); DiffLineas = 3; LimiteDiff = 20; Secreto = $false } } }
+$p.EvaluarUnion = { param($t) @{ Pr = '9'; Ctx = @{ PrCoincide = $true; VeredictoLimpio = $true; VerificarOk = $true; Dueno = 'codex'; Delicado = 'no'; Riesgo = 'bajo'; Archivos = @('scripts/x.ps1'); DiffLineas = 3; LimiteDiff = 20; Secreto = $false } } }
 $r = Invoke-CicloContinuo (New-Parametros @{ MaxMinutos = 30 }) $p
 Assert-Igual 0 $w.Unidas.Count '17: un archivo de scripts no se une solo'
 Assert-Igual 'en PR' (@($w.Filas)[0]).Estado '17: la fila sigue en PR para Emilio'
