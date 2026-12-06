@@ -34,7 +34,7 @@ export function MapPreviewCard({ listing, onClose }: { listing: Listing; onClose
       }}
     >
       <Pressable
-        onPress={() => router.push(`/listing/${listing.id}` as any)}
+        onPress={() => router.push(`/listing/${listing.id}` as never)}
         style={{ flexDirection: 'row', flex: 1 }}
       >
         <View style={{ width: 90, height: 90 }}>
