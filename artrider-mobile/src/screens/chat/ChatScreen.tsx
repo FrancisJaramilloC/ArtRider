@@ -2,7 +2,8 @@ import { ROLE_PROVIDER } from '@/constants/copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { toErrorInfo, type ErrorInfo } from '@/utils/errors';
-import { View, FlatList, TextInput, Pressable, Image, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { View, FlatList, TextInput, Pressable, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { Image } from 'expo-image';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -274,7 +275,7 @@ export function ChatScreen() {
                 >
                     <View style={{ width: 30, height: 30, borderRadius: Radius.sm, overflow: 'hidden' }}>
                         {aboutItem.cover_image_url ? (
-                            <Image source={{ uri: aboutItem.cover_image_url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                            <Image source={{ uri: aboutItem.cover_image_url }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="disk" />
                         ) : (
                             <View style={{ width: '100%', height: '100%', backgroundColor: colors.backgroundSelected }} />
                         )}
