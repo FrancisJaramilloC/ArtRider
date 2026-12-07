@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { View, Pressable, Image, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Pressable, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -89,7 +90,7 @@ export function EditProfileScreen() {
                     >
                         <View style={{ width: 96, height: 96, borderRadius: Radius.full, overflow: 'hidden', backgroundColor: colors.backgroundElement, alignItems: 'center', justifyContent: 'center' }}>
                             {avatarUri ? (
-                                <Image source={{ uri: avatarUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                                <Image source={{ uri: avatarUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="none" />
                             ) : (
                                 <Text variant="display" color="textSecondary">
                                     {(form.values.fullName || '?').charAt(0).toUpperCase()}
