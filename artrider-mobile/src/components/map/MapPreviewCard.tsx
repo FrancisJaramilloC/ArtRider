@@ -1,4 +1,5 @@
-import { View, Pressable, Image } from 'react-native';
+import { View, Pressable } from 'react-native';
+import { Image } from 'expo-image';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,7 +40,7 @@ export function MapPreviewCard({ listing, onClose }: { listing: Listing; onClose
       >
         <View style={{ width: 90, height: 90 }}>
           {listing.cover_image_url ? (
-            <Image source={{ uri: listing.cover_image_url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+            <Image source={{ uri: listing.cover_image_url }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" />
           ) : (
             <View style={{ width: '100%', height: '100%', backgroundColor: colors.backgroundSelected }} />
           )}
