@@ -35,6 +35,8 @@ export function MapPreviewCard({ listing, onClose }: { listing: Listing; onClose
       }}
     >
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[listing.title ?? 'Equipo', catLabel, `${price} por día`, listing.address?.city].filter(Boolean).join(', ')}
         onPress={() => router.push(`/listing/${listing.id}` as never)}
         style={{ flexDirection: 'row', flex: 1 }}
       >
@@ -62,7 +64,13 @@ export function MapPreviewCard({ listing, onClose }: { listing: Listing; onClose
           </View>
         </View>
       </Pressable>
-      <Pressable onPress={onClose} hitSlop={8} style={{ padding: Spacing.two, justifyContent: 'flex-start' }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Cerrar vista previa"
+        onPress={onClose}
+        hitSlop={8}
+        style={{ padding: Spacing.two, justifyContent: 'flex-start' }}
+      >
         <Ionicons name="close" size={18} color={colors.textSecondary} />
       </Pressable>
     </View>
