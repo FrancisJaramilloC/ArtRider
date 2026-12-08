@@ -117,9 +117,15 @@ export default async function HomePage() {
 
   return (
     <>
+      <a
+        href="#contenido-principal"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:font-semibold focus:text-black focus:outline-2 focus:outline-offset-2 focus:outline-black"
+      >
+        Saltar al contenido
+      </a>
       <Navbar initialUser={user} />
 
-      <main>
+      <main id="contenido-principal" tabIndex={-1} className="scroll-mt-16">
         {/* Hero */}
         <LandingHero cities={cityInfos} />
 
