@@ -145,6 +145,8 @@ export function MapScreen() {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: gutter, paddingTop: Spacing.two }}>
           <Pressable
             onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Volver a la lista"
             style={{
               flexDirection: 'row',
               alignItems: 'center',
