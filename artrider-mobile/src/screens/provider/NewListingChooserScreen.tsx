@@ -27,6 +27,8 @@ export function NewListingChooserScreen() {
                 </ThemedText>
 
                 <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Crear equipo individual"
                     onPress={() => router.push('/provider/create-listing' as never)}
                     style={{
                         flexDirection: 'row',
@@ -54,6 +56,8 @@ export function NewListingChooserScreen() {
                 </Pressable>
 
                 <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Crear paquete"
                     onPress={() => router.push('/provider/create-package' as never)}
                     style={{
                         flexDirection: 'row',
