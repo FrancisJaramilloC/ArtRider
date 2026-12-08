@@ -109,7 +109,7 @@ export default function EquiposClient({ initialListings }: { initialListings: Ad
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-3">
                           {listing.cover_image_url ? (
-                            <img src={listing.cover_image_url} alt="" className="w-10 h-10 rounded-lg object-cover bg-gray-100 shrink-0" />
+                            <img src={listing.cover_image_url} alt="" loading="lazy" width={40} height={40} className="w-10 h-10 rounded-lg object-cover bg-gray-100 shrink-0" />
                           ) : (
                             <div className="w-10 h-10 rounded-lg bg-gray-100 flex items-center justify-center shrink-0">
                               <ImageIcon className="w-4 h-4 text-gray-300" />
