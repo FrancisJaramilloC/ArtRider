@@ -144,6 +144,8 @@ export function MapScreen() {
       <SafeAreaView style={{ position: 'absolute', top: 0, left: 0, right: 0 }} edges={['top']}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: gutter, paddingTop: Spacing.two }}>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Volver a la lista"
             onPress={() => router.back()}
             style={{
               flexDirection: 'row',
