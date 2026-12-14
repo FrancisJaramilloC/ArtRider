@@ -21,12 +21,14 @@ const BLACK = '#000000';
 export type ImageViewerProps = {
   visible: boolean;
   images: string[];
+  itemTitle: string;
   initialIndex?: number;
   onClose: () => void;
 };
 
 type ZoomPageProps = {
   uri: string;
+  label: string;
   width: number;
   height: number;
   backdrop: SharedValue<number>;
@@ -35,7 +37,7 @@ type ZoomPageProps = {
 };
 
 /** Una foto con pellizco, doble toque (zoom) y arrastre vertical para cerrar. */
-function ZoomPage({ uri, width, height, backdrop, onClose, onZoomChange }: ZoomPageProps) {
+function ZoomPage({ uri, label, width, height, backdrop, onClose, onZoomChange }: ZoomPageProps) {
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const tx = useSharedValue(0);
@@ -122,7 +124,7 @@ function ZoomPage({ uri, width, height, backdrop, onClose, onZoomChange }: ZoomP
     <GestureDetector gesture={gesture}>
       <View style={{ width, height, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View style={[{ width, height }, imageStyle]}>
-          <Image source={{ uri }} style={{ width, height }} contentFit="contain" cachePolicy="memory-disk" accessibilityIgnoresInvertColors />
+          <Image source={{ uri }} style={{ width, height }} contentFit="contain" cachePolicy="memory-disk" accessible accessibilityLabel={label} accessibilityIgnoresInvertColors />
         </Animated.View>
       </View>
     </GestureDetector>
@@ -133,7 +135,7 @@ function ZoomPage({ uri, width, height, backdrop, onClose, onZoomChange }: ZoomP
  * Visor a pantalla completa: fondo negro, swipe entre fotos, pellizco y doble toque para zoom,
  * arrastre hacia abajo para cerrar, botón X (44pt), contador y barra de estado oculta.
  */
-export function ImageViewer({ visible, images, initialIndex = 0, onClose }: ImageViewerProps) {
+export function ImageViewer({ visible, images, itemTitle, initialIndex = 0, onClose }: ImageViewerProps) {
   const colors = useTheme();
   const { insets, gutter } = useLayout();
   const { width, height } = useWindowDimensions();
@@ -165,7 +167,9 @@ export function ImageViewer({ visible, images, initialIndex = 0, onClose }: Imag
           keyExtractor={(uri, i) => `${uri}-${i}`}
           showsHorizontalScrollIndicator={false}
           onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
-          renderItem={({ item }) => <ZoomPage uri={item} width={width} height={height} backdrop={backdrop} onClose={handleClose} onZoomChange={setZoomed} />}
+          renderItem={({ item, index: photoIndex }) => (
+            <ZoomPage uri={item} label={`${itemTitle}, foto ${photoIndex + 1} de ${images.length}`} width={width} height={height} backdrop={backdrop} onClose={handleClose} onZoomChange={setZoomed} />
+          )}
         />
 
         <Animated.View

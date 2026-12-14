@@ -22,6 +22,7 @@ export function galleryHeight(width: number): number {
 
 export type ImageGalleryProps = {
   images: string[];
+  itemTitle: string;
   /** Se llama al tocar una foto con su índice (abre el visor a pantalla completa). */
   onPressImage?: (index: number) => void;
 };
@@ -79,7 +80,7 @@ function PhotoSlot({ uri, width, height, label, onPress }: { uri: string; width:
  * Galería estilo Airbnb: carrusel paginado a ancho completo (4:3), contador «1/5» abajo a la derecha,
  * puntos discretos y tira de miniaturas que cambia la foto activa. Con una sola foto no hay indicadores.
  */
-export function ImageGallery({ images, onPressImage }: ImageGalleryProps) {
+export function ImageGallery({ images, itemTitle, onPressImage }: ImageGalleryProps) {
   const colors = useTheme();
   const { gutter } = useLayout();
   const { width } = useWindowDimensions();
@@ -131,7 +132,7 @@ export function ImageGallery({ images, onPressImage }: ImageGalleryProps) {
           onScroll={handleScroll}
           scrollEventThrottle={16}
           renderItem={({ item, index }) => (
-            <PhotoSlot uri={item} width={width} height={height} label={`Foto ${index + 1} de ${images.length}`} onPress={() => onPressImage?.(index)} />
+            <PhotoSlot uri={item} width={width} height={height} label={`${itemTitle}, foto ${index + 1} de ${images.length}`} onPress={() => onPressImage?.(index)} />
           )}
         />
 
@@ -167,7 +168,7 @@ export function ImageGallery({ images, onPressImage }: ImageGalleryProps) {
               <Pressable
                 onPress={() => goTo(index)}
                 accessibilityRole="button"
-                accessibilityLabel={`Ver foto ${index + 1}`}
+                accessibilityLabel={`Ver ${itemTitle}, foto ${index + 1} de ${images.length}`}
                 accessibilityState={{ selected: active }}
                 style={{
                   width: THUMB_SIZE,

@@ -195,10 +195,10 @@ function Photos() {
     <ScrollView contentContainerStyle={{ gap: Rhythm.section, paddingBottom: Rhythm.section }}>
       {sets.map((images) => (
         <View key={images.length} testID={`photos-${images.length}`}>
-          <ImageGallery images={images} onPressImage={(index) => setViewer({ images, index })} />
+          <ImageGallery images={images} itemTitle="Galería de ejemplo" onPressImage={(index) => setViewer({ images, index })} />
         </View>
       ))}
-      <ImageViewer visible={viewer !== null} images={viewer?.images ?? []} initialIndex={viewer?.index ?? 0} onClose={() => setViewer(null)} />
+      <ImageViewer visible={viewer !== null} images={viewer?.images ?? []} itemTitle="Galería de ejemplo" initialIndex={viewer?.index ?? 0} onClose={() => setViewer(null)} />
     </ScrollView>
   );
 }

@@ -55,7 +55,7 @@ export function DetailScaffold({ title, images, esFavorito, onToggleFavorito, no
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: CONTENT_BOTTOM_GAP }}
       >
-        <ImageGallery images={images} onPressImage={setViewerIndex} />
+        <ImageGallery images={images} itemTitle={title} onPressImage={setViewerIndex} />
         {notice ? (
           <View accessibilityRole="alert" style={{ paddingHorizontal: gutter, paddingTop: Spacing.two }}>
             <Text variant="caption" color="textSecondary">
@@ -69,7 +69,7 @@ export function DetailScaffold({ title, images, esFavorito, onToggleFavorito, no
       <DetailHeader scrollY={scrollY} fadeStart={fadeStart} title={title} esFavorito={esFavorito} onToggleFavorito={onToggleFavorito} />
       {footer}
 
-      <ImageViewer visible={viewerIndex !== null} images={images} initialIndex={viewerIndex ?? 0} onClose={() => setViewerIndex(null)} />
+      <ImageViewer visible={viewerIndex !== null} images={images} itemTitle={title} initialIndex={viewerIndex ?? 0} onClose={() => setViewerIndex(null)} />
     </View>
   );
 }
