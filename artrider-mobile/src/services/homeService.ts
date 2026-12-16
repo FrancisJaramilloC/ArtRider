@@ -1,5 +1,6 @@
 import { getListings, getListingRatings } from './catalogService';
 import { getPublishedPackages } from './packagesService';
+import { buildExploreItems, type ExploreItem } from './exploreService';
 import { cityKey, cityLabel } from '@/utils/city';
 
 export type HomeCardItem = {
@@ -22,11 +23,16 @@ export type CityGroup = {
 export type HomeData = {
     cityGroups: CityGroup[];
     packages: HomeCardItem[];
+    exploreItems: ExploreItem[];
 };
 
 export async function getHomeData(): Promise<HomeData> {
-    const listings = await getListings();
-    const ratings = await getListingRatings(listings.map((l) => l.id));
+    const listingsRequest = getListings();
+    const [listings, rawPackages, ratings] = await Promise.all([
+        listingsRequest,
+        getPublishedPackages(),
+        listingsRequest.then((items) => getListingRatings(items.map((item) => item.id))),
+    ]);
 
     // Agrupar por ciudad — igual que la web, dinámico según lo que exista
     const cityMap = new Map<string, CityGroup>();
@@ -56,7 +62,6 @@ export async function getHomeData(): Promise<HomeData> {
         .filter((group) => group.items.length >= 1)
         .sort((a, b) => b.items.length - a.items.length);
 
-    const rawPackages = await getPublishedPackages();
     const packages: HomeCardItem[] = rawPackages.map((pkg) => ({
         id: pkg.id,
         title: pkg.title,
@@ -69,5 +74,5 @@ export async function getHomeData(): Promise<HomeData> {
         tipo: 'paquete',
     }));
 
-    return { cityGroups, packages };
+    return { cityGroups, packages, exploreItems: buildExploreItems(listings, rawPackages) };
 }

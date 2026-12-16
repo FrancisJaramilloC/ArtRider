@@ -23,7 +23,6 @@ import { usePricing } from '@/contexts/PricingContext';
 import { useLayout } from '@/hooks/use-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { getHomeData, type HomeData } from '@/services/homeService';
-import { getExploreItems, type ExploreItem } from '@/services/exploreService';
 import { getUserFavIds } from '@/services/favoritosService';
 import { useAuth } from '@/hooks/useAuth';
 import { CATEGORY_LABELS } from '@/constants/categories';
@@ -34,7 +33,7 @@ const MAP_BUTTON_GAP = 12;
 /** Espacio que ocupa el botón «Mapa» sobre la barra (alto + separación + aire): la lista lo deja libre para no quedar tapada. */
 const MAP_BUTTON_CLEARANCE = MinTouch + MAP_BUTTON_GAP + Spacing.three;
 
-type HomeBundle = { homeData: HomeData; items: ExploreItem[]; favoriteIds: Set<string> };
+type HomeBundle = { homeData: HomeData; favoriteIds: Set<string> };
 
 /** Cuántas tarjetas de esqueleto se muestran mientras carga (2 filas de la grilla). */
 const SKELETON_ROWS = 2;
@@ -60,17 +59,16 @@ export function HomeScreen() {
     // Estados reales: cargando / error / éxito. Un fallo de red ya no se ve como «no hay equipos».
     const { status, data: bundle, error, refreshError, refreshing, reload, refresh } = useAsyncData<HomeBundle>(
         async () => {
-            const [homeData, items, favIds] = await Promise.all([
+            const [homeData, favIds] = await Promise.all([
                 getHomeData(),
-                getExploreItems(),
                 isAuthenticated ? getUserFavIds() : Promise.resolve({ equipoIds: [], paqueteIds: [] }),
             ]);
-            return { homeData, items, favoriteIds: new Set([...favIds.equipoIds, ...favIds.paqueteIds]) };
+            return { homeData, favoriteIds: new Set([...favIds.equipoIds, ...favIds.paqueteIds]) };
         },
         { deps: [isAuthenticated] },
     );
     const data = bundle?.homeData ?? null;
-    const exploreItems = useMemo(() => bundle?.items ?? [], [bundle]);
+    const exploreItems = useMemo(() => data?.exploreItems ?? [], [data]);
     const favoriteIds = useMemo(() => bundle?.favoriteIds ?? new Set<string>(), [bundle]);
     const loading = status === 'loading';
 

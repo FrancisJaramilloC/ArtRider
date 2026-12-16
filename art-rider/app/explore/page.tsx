@@ -14,17 +14,14 @@ export const metadata: Metadata = {
 export default async function ExplorePage(props: {
   searchParams: Promise<{ city?: string; category?: string; q?: string; eventType?: string; start?: string; end?: string }>;
 }) {
-  const searchParams = await props.searchParams;
-
-  const [listings, supabase] = await Promise.all([
-    getListings(),
-    createSupabaseServerClient(),
+  const listingsRequest = getListings();
+  const [searchParams, { data: { user } }, listings, ratingsMap] = await Promise.all([
+    props.searchParams,
+    createSupabaseServerClient().then((supabase) => supabase.auth.getUser()),
+    listingsRequest,
+    listingsRequest.then((items) => getAverageRatingForListings(items.map((item) => item.id))),
   ]);
 
-  const { data: { user } } = await supabase.auth.getUser();
-
-  const listingIds = listings.map(l => l.id);
-  const ratingsMap = listingIds.length ? await getAverageRatingForListings(listingIds) : {};
   const listingsWithRatings = listings.map(l => ({ ...l, rating: ratingsMap[l.id] ?? 0 }));
 
   return (

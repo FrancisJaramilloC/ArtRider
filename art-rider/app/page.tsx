@@ -20,17 +20,7 @@ export const metadata: Metadata = {
     "Marketplace de alquiler de equipos de audio, iluminación y video. Conecta con propietarios verificados y reserva con confianza.",
 };
 
-export default async function HomePage() {
-  // Auth
-  const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
-  // Listings
-  let listings: Awaited<ReturnType<typeof getListings>> = [];
-  try { listings = await getListings(); } catch {}
-
-  // Packages
-  let packages: { id: string; title: string; daily_price: number; cover_image_url: string | null }[] = [];
+async function getLandingPackages(): Promise<Pick<LandingCardItem, "id" | "title" | "daily_price" | "cover_image_url">[]> {
   try {
     const admin = createSupabaseAdminClient();
     const { data } = await admin
@@ -39,17 +29,24 @@ export default async function HomePage() {
       .eq("is_published", true)
       .is("deleted_at", null)
       .order("created_at", { ascending: false });
-    packages = (data ?? []) as typeof packages;
-  } catch {}
-
-  // Ratings reales por listing
-  let ratingsMap: Record<string, number> = {};
-  try {
-    const listingIds = listings.map((l) => l.id);
-    ratingsMap = await getAverageRatingForListings(listingIds);
+    return data ?? [];
   } catch {
-    // falla silenciosa — cards muestran "Nuevo"
+    return [];
   }
+}
+
+export default async function HomePage() {
+  const listingsRequest = getListings().catch(() => []);
+  const ratingsRequest = listingsRequest
+    .then((listings) => getAverageRatingForListings(listings.map((listing) => listing.id)))
+    .catch((): Record<string, number> => ({}));
+
+  const [{ data: { user } }, listings, packages, ratingsMap] = await Promise.all([
+    createSupabaseServerClient().then((supabase) => supabase.auth.getUser()),
+    listingsRequest,
+    getLandingPackages(),
+    ratingsRequest,
+  ]);
 
   // ── Group listings by city (dynamic — new cities auto-appear) ──
   const cityMap = new Map<string, LandingCardItem[]>();

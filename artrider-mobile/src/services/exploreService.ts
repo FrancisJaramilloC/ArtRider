@@ -1,5 +1,5 @@
-import { getListings } from './catalogService';
-import { getPublishedPackages } from './packagesService';
+import type { Listing } from './catalogService';
+import type { PackageSummary } from './packagesService';
 import { cityLabel } from '@/utils/city';
 
 export type ExploreItem = {
@@ -19,9 +19,7 @@ export type ExploreItem = {
  * ubicación depende de los equipos que contienen), así que quedan fuera
  * del filtro de ciudad pero sí participan en texto/precio.
  */
-export async function getExploreItems(): Promise<ExploreItem[]> {
-    const [listings, packages] = await Promise.all([getListings(), getPublishedPackages()]);
-
+export function buildExploreItems(listings: Listing[], packages: PackageSummary[]): ExploreItem[] {
     const equipos: ExploreItem[] = listings.map((l) => ({
         id: l.id,
         title: l.title ?? 'Equipo sin título',
